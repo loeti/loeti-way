@@ -47,12 +47,16 @@ struct EnvTests {
         return runner
     }
 
+    static func isHost(_ call: FakeRunner.Call) -> Bool {
+        call.sessionDirectory.map { URL(fileURLWithPath: $0).lastPathComponent.hasPrefix("host-") } ?? false
+    }
+
     func value(_ export: EnvExport, _ name: String) -> EnvExport.Value? {
         export.variables.first { $0.name == name }?.value
     }
 
     func build(_ tree: (root: URL, customer: URL, global: GlobalConfig), _ path: String, runner: FakeRunner,
-               registry: CustomerRegistry? = nil, hostToken: () throws -> String = { "pst_host::key" }) throws -> (EnvExport, SessionStore) {
+               registry: CustomerRegistry? = nil, hostToken: @escaping () throws -> String = { "pst_host::key" }) throws -> (EnvExport, SessionStore) {
         let sessions = SessionStore(base: tree.global.sessionsDirectory, runner: runner)
         let export = EnvExport.build(directory: tree.customer.appendingPathComponent(path), global: tree.global,
                                      registry: try registry ?? self.registry(tree.customer), sessions: sessions, hostToken: hostToken)
@@ -77,7 +81,7 @@ struct EnvTests {
         // The customer's agent is still logged in: the host agent isn't needed at all.
         #expect(views.allSatisfy { $0.sessionDirectory == agent })
         #expect(Set(views.map { $0.arguments[2] }) == ["pass://agent-kundea-web/GitHub Token/note", "pass://agent-kundea/Maven/password"])
-        #expect(!runner.calls.contains { $0.sessionDirectory == sessions.directory(SessionStore.host).path })
+        #expect(!runner.calls.contains { Self.isHost($0) })
         // Agents must give a reason, and every call names its session: never the default one.
         #expect(views.allSatisfy { $0.environment["PROTON_PASS_AGENT_REASON"]?.isEmpty == false })
         #expect(runner.calls.allSatisfy { $0.sessionDirectory != nil })
@@ -126,15 +130,79 @@ struct EnvTests {
         let tree = try makeTree()
         let runner = runnerWithTokens()
         runner.once(["info"], status: 1, stderr: "This operation requires an authenticated client")  // agent: not yet
-        runner.once(["info"], status: 1, stderr: "This operation requires an authenticated client")  // host: not yet
         let (export, sessions) = try build(tree, "other", runner: runner)
 
         #expect(value(export, "LW_ENV_MAVEN_PASSWORD") == .set("s3cr'et"))
         let logins = runner.calls.filter { $0.arguments == ["login"] }
-        #expect(logins.map(\.sessionDirectory) == [sessions.directory(SessionStore.host).path, sessions.directory("agent-kundea").path])
+        #expect(logins.count == 2)
+        #expect(Self.isHost(logins[0]))
+        #expect(logins[1].sessionDirectory == sessions.directory("agent-kundea").path)
         #expect(logins.map { $0.environment["PROTON_PASS_PERSONAL_ACCESS_TOKEN"] } == ["pst_host::key", "pst_agent::key"])
         let read = try #require(runner.calls.first { $0.arguments.contains("pass://lw-tokens/KundeA Proton Agent/note") })
-        #expect(read.sessionDirectory == sessions.directory(SessionStore.host).path)
+        #expect(read.sessionDirectory == logins[0].sessionDirectory)
+        // The host agent is logged out right after reading the agent's token, its directory gone.
+        let hostCalls = runner.calls.filter { Self.isHost($0) }
+        #expect(hostCalls.last?.arguments.first == "logout")
+        let hostDirectory = try #require(logins[0].sessionDirectory)
+        #expect(!FileManager.default.fileExists(atPath: hostDirectory))
+        let logout = try #require(runner.calls.firstIndex { $0.arguments.first == "logout" && Self.isHost($0) })
+        let agentLogin = try #require(runner.calls.firstIndex(of: logins[1]))
+        #expect(logout < agentLogin)
+    }
+
+    @Test("every call in lw's sessions carries lw's encryption key, the default session never")
+    func encryptionKey() throws {
+        let runner = runnerWithTokens()
+        runner.once(["info"], status: 1)  // agent: logged out, so the host agent logs in too
+        let tree = try makeTree()
+        let sessions = SessionStore(base: tree.global.sessionsDirectory, runner: runner, encryptionKey: "k3y")
+        _ = EnvExport.build(directory: tree.customer.appendingPathComponent("other"), global: tree.global,
+                            registry: try registry(tree.customer), sessions: sessions) { "pst_host::key" }
+        #expect(runner.calls.contains { Self.isHost($0) })
+        #expect(runner.calls.allSatisfy { $0.environment["PROTON_PASS_KEY_PROVIDER"] == "env" && $0.environment["PROTON_PASS_ENCRYPTION_KEY"] == "k3y" })
+
+        _ = try sessions.defaultSession().session()
+        let last = try #require(runner.calls.last)
+        #expect(last.environment["PROTON_PASS_ENCRYPTION_KEY"] == nil && last.sessionDirectory == nil)
+    }
+
+    @Test("a host login per process: logs in once, a failure isn't retried, end() cleans up")
+    func hostLogin() throws {
+        let base = try Fixtures.temporaryDirectory()
+        let runner = FakeRunner()
+        runner.on(["info"], stdout: Self.hostInfo)
+        let sessions = SessionStore(base: base, runner: runner)
+        var asked = 0
+        let host = HostLogin(sessions: sessions, expected: "lw-host") { asked += 1; return "pst_host::key" }
+        let first: URL? = try host.read { pass in pass.sessionDirectory }
+        let second: URL? = try host.read { pass in pass.sessionDirectory }
+        #expect(asked == 1)
+        #expect(first == second)
+        let directory = try #require(second)
+        #expect(FileManager.default.fileExists(atPath: directory.path))
+        host.end()
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+
+        // Touch ID refused: not asked again in the same process.
+        var refused = 0
+        let denied = HostLogin(sessions: sessions, expected: "lw-host") { refused += 1; throw LWError("abgebrochen") }
+        #expect(throws: LWError.self) { try denied.read { _ in 0 } }
+        #expect(throws: LWError.self) { try denied.read { _ in 0 } }
+        #expect(refused == 1)
+        denied.end()
+    }
+
+    @Test("stale host logins and the old persistent one are removed, a fresh one of another process stays")
+    func staleHosts() throws {
+        let base = try Fixtures.temporaryDirectory()
+        let sessions = SessionStore(base: base, runner: FakeRunner())
+        for name in ["host", "host-old", "host-fresh", "agent-kundea"] {
+            try FileManager.default.createDirectory(at: sessions.directory(name), withIntermediateDirectories: true)
+        }
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3600)], ofItemAtPath: sessions.directory("host-old").path)
+        sessions.removeStaleHosts()
+        let left = Set(try FileManager.default.contentsOfDirectory(atPath: base.path))
+        #expect(left == ["host-fresh", "agent-kundea"])
     }
 
     @Test("without a usable host agent everything is unset, with a hint")
@@ -210,6 +278,34 @@ struct EnvTests {
         #expect(registry.entries.first?.projects.count == 1)
     }
 
+    @Test("a vault in shared_vaults may be read by several customers, as viewer only")
+    func sharedVault() throws {
+        let (_, customer, _) = try makeTree()
+        func load(_ name: String, _ yaml: String) throws -> LoadedCustomer {
+            let folder = try Fixtures.temporaryDirectory().appendingPathComponent(name)
+            try Fixtures.write(yaml, to: folder.appendingPathComponent(CustomerConfig.fileName))
+            return try CustomerLocator.load(file: folder.appendingPathComponent(CustomerConfig.fileName))
+        }
+        let infra = "\nenv:\n  NEXUS_PASSWORD: pass://agent-firma-infra/Nexus/password\n"
+        let kundeB = try load("KundeB", "customer: KundeB\nproton:\n  vaults: [{name: agent-kundeb}, {name: agent-firma-infra}]" + infra)
+        let kundeC = try load("KundeC", "customer: KundeC\nproton:\n  vaults: [{name: agent-kundec}, {name: agent-firma-infra}]" + infra)
+        let shared: Set<String> = ["agent-firma-infra"]
+
+        var registry = try registry(customer)
+        try registry.register(kundeB, sharedVaults: shared)
+        #expect(throws: LWError.self) { try registry.register(kundeC) }
+        try registry.register(kundeC, sharedVaults: shared)
+        #expect(registry.entries.count == 3)
+
+        // Write access to a shared vault would let one customer change what the others read.
+        let editor = try load("KundeD", "customer: KundeD\nproton:\n  vaults: [{name: agent-kunded}, {name: agent-firma-infra, role: editor}]" + infra)
+        #expect(throws: LWError.self) { try registry.register(editor, sharedVaults: shared) }
+
+        // A customer's token vault never becomes shared, not even by declaring it.
+        let thief = try load("KundeE", "customer: KundeE\nproton:\n  vaults: [{name: agent-kundee}, {name: agent-kundea}]\n")
+        #expect(throws: LWError.self) { try registry.register(thief, sharedVaults: shared.union(["agent-kundea"])) }
+    }
+
     @Test("a missing token only unsets its own variable, with where it belongs")
     func missingNote() throws {
         let runner = runnerWithTokens()
@@ -240,21 +336,58 @@ struct EnvTests {
         }
     }
 
-    @Test("host-token is written 0600 and refused when others can read it")
+    /// Reverses the bytes; opening records the reason and can be refused.
+    final class FakeSealer: HostTokenSealer {
+        var reasons: [String] = []
+        var refuse = false
+
+        func seal(_ plaintext: Data) throws -> Data { Data(plaintext.reversed()) }
+
+        func open(_ sealed: Data, reason: String) throws -> Data {
+            reasons.append(reason)
+            if refuse { throw LWError("Freigabe abgebrochen") }
+            return Data(sealed.reversed())
+        }
+    }
+
+    @Test("host-token is sealed, written 0600 and refused when others can read it")
     func hostToken() throws {
         let file = try Fixtures.temporaryDirectory().appendingPathComponent("loeti-way/host-token")
-        try HostToken.write("PROTON_PASS_PERSONAL_ACCESS_TOKEN=pst_abc::key", to: file)
+        let sealer = FakeSealer()
+        #expect(HostToken.state(file) == .missing)
+        try HostToken.write("PROTON_PASS_PERSONAL_ACCESS_TOKEN=pst_abc::key", to: file, sealer: sealer)
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber
         #expect(mode?.intValue == 0o600)
-        #expect(try HostToken.read(file) == "pst_abc::key")
+        #expect(HostToken.state(file) == .sealed)
+        let written = try String(contentsOf: file, encoding: .utf8)
+        #expect(!written.contains("pst_abc"))
+        #expect(try HostToken.read(file, sealer: sealer, reason: "testen") == "pst_abc::key")
+        #expect(sealer.reasons == ["testen"])
 
-        try HostToken.write("pst_new::key", to: file)
-        #expect(try HostToken.read(file) == "pst_new::key")
+        sealer.refuse = true
+        #expect(throws: LWError.self) { try HostToken.read(file, sealer: sealer, reason: "testen") }
+        sealer.refuse = false
 
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
-        #expect(throws: LWError.self) { try HostToken.read(file) }
-        #expect(throws: LWError.self) { try HostToken.write("github_pat_x", to: file) }
-        #expect(throws: LWError.self) { try HostToken.read(file.deletingLastPathComponent().appendingPathComponent("missing")) }
+        #expect(HostToken.state(file) == .exposed("644"))
+        #expect(throws: LWError.self) { try HostToken.read(file, sealer: sealer, reason: "testen") }
+        #expect(throws: LWError.self) { try HostToken.write("github_pat_x", to: file, sealer: sealer) }
+        #expect(throws: LWError.self) { try HostToken.read(file.deletingLastPathComponent().appendingPathComponent("missing"), sealer: sealer, reason: "") }
+    }
+
+    @Test("a plain-text host-token of an older version is refused until lw host converts it")
+    func plaintextHostToken() throws {
+        let file = try Fixtures.temporaryDirectory().appendingPathComponent("loeti-way/host-token")
+        try SecretFile.write(Data("pst_old::key\n".utf8), to: file)
+        let sealer = FakeSealer()
+        #expect(HostToken.state(file) == .plaintext)
+        #expect(throws: LWError("\(file.path) ist noch unverschlüsselt → lw host")) { try HostToken.read(file, sealer: sealer, reason: "") }
+        #expect(sealer.reasons.isEmpty)
+
+        try HostToken.write(try HostToken.readPlaintext(file), to: file, sealer: sealer)
+        #expect(HostToken.state(file) == .sealed)
+        #expect(try HostToken.read(file, sealer: sealer, reason: "") == "pst_old::key")
+        #expect(throws: LWError.self) { try HostToken.readPlaintext(file) }
     }
 
     @Test("the account session exists only while the command runs, also when it fails")

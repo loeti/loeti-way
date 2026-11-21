@@ -90,10 +90,12 @@ public struct EnvExport: Equatable, Sendable {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    /// `hostToken` is only read when the host agent has to log in again, and the host agent only
-    /// when the customer's agent has to. Only a customer config registered in `registry` is
-    /// used, and a project config only if registered too: the YAML may have been written by an agent.
-    public static func build(directory: URL, global: GlobalConfig, registry: CustomerRegistry, sessions: SessionStore, hostToken: () throws -> String) -> EnvExport {
+    /// `hostToken` (Touch ID) is only read when the customer's agent has to log in: then the host
+    /// agent logs in just to read that agent's token and is logged out again. Only a customer
+    /// config registered in `registry` is used, and a project config only if registered too:
+    /// the YAML may have been written by an agent.
+    public static func build(directory: URL, global: GlobalConfig, registry: CustomerRegistry, sessions: SessionStore,
+                             hostToken: @escaping () throws -> String) -> EnvExport {
         var result = EnvExport()
         func unset(_ names: [String]) {
             for name in names where !result.variables.contains(where: { $0.name == name }) {
@@ -139,8 +141,8 @@ public struct EnvExport: Equatable, Sendable {
 
         let agent: PassCLI
         do {
-            agent = try sessions.customerAgent(config, tokenVault: global.tokenVault, reason: "lw env") {
-                try sessions.agent(SessionStore.host, expected: global.hostAgent, token: hostToken)
+            agent = try sessions.customerAgent(config, tokenVault: global.tokenVault, reason: "lw env") { read in
+                try sessions.withHost(expected: global.hostAgent, token: hostToken, read)
             }
         } catch {
             result.warnings.append("Agent von \(config.customer): \(error)")
@@ -164,16 +166,31 @@ public struct EnvExport: Equatable, Sendable {
 }
 
 extension SessionStore {
+    /// Gives the host agent's login to a reader of an agent token: `SessionStore.withHost` or
+    /// `HostLogin.read`.
+    public typealias HostReader = (_ read: (PassCLI) throws -> String) throws -> String
+
     private struct HostFailure: Error { let underlying: Error }
+    private struct ReadFailure: Error { let underlying: Error }
 
     /// The customer's agent, logged in with its token from the token vault if needed. `host`
     /// is only called for that login.
-    public func customerAgent(_ config: CustomerConfig, tokenVault: String, reason: String, host: () throws -> PassCLI) throws -> PassCLI {
+    public func customerAgent(_ config: CustomerConfig, tokenVault: String, reason: String, host: HostReader) throws -> PassCLI {
         do {
             return try agent(Self.agent(customer: config.customer), expected: config.agentName) {
-                let reader: PassCLI
-                do { reader = try host() } catch { throw HostFailure(underlying: error) }
-                return try reader.with(reason: "\(reason): Agent-Token von \(config.customer)").readNote(vault: tokenVault, title: config.protonTokenItem)
+                do {
+                    return try host { reader in
+                        do {
+                            return try reader.with(reason: "\(reason): Agent-Token von \(config.customer)").readNote(vault: tokenVault, title: config.protonTokenItem)
+                        } catch {
+                            throw ReadFailure(underlying: error)
+                        }
+                    }
+                } catch let failure as ReadFailure {
+                    throw failure.underlying
+                } catch {
+                    throw HostFailure(underlying: error)
+                }
             }
         } catch let failure as HostFailure {
             throw LWError("Host-Agent: \(failure.underlying) → lw host")

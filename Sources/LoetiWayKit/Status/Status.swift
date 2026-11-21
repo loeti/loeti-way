@@ -40,15 +40,16 @@ public struct StatusSection: Equatable, Sendable {
     }
 }
 
-/// Gathers what `lw status` shows. Without `account` everything comes from the host agent (agent
-/// tokens), the customers' agents (provider tokens, `env` items), GitHub and the file system;
-/// agents' grants and fresh expiry dates need the account.
+/// Gathers what `lw status` shows. Without `account` everything comes from the customers' agents
+/// (provider tokens, `env` items), GitHub and the file system; the host agent only logs in (Touch
+/// ID) when a customer's agent has to. Agents' grants, the agent tokens in the token vault and
+/// fresh expiry dates need the account.
 public struct StatusCollector {
     public var global: GlobalConfig
     public var registry: CustomerRegistry
     public var expiries: AgentExpiries
-    /// The host agent's login, or why there is none.
-    public var host: Result<PassCLI, LWError>
+    /// The file with the host agent's token; read only to log in.
+    public var hostToken: HostToken.State
     /// pass-cli's default session, as every process sees it.
     public var defaultSession: PassSession?
     /// With `--konto`: the account's login and the agents it sees.
@@ -60,13 +61,13 @@ public struct StatusCollector {
     public var agentLogin: (CustomerConfig) throws -> PassCLI
     public var now: Date
 
-    public init(global: GlobalConfig, registry: CustomerRegistry, expiries: AgentExpiries, host: Result<PassCLI, LWError>,
+    public init(global: GlobalConfig, registry: CustomerRegistry, expiries: AgentExpiries, hostToken: HostToken.State,
                 defaultSession: PassSession?, account: PassCLI? = nil, agents: [ProtonAgent]? = nil,
                 checker: (any GitHubTokenChecker)?, agentLogin: @escaping (CustomerConfig) throws -> PassCLI, now: Date) {
         self.global = global
         self.registry = registry
         self.expiries = expiries
-        self.host = host
+        self.hostToken = hostToken
         self.defaultSession = defaultSession
         self.account = account
         self.agents = agents
@@ -75,22 +76,29 @@ public struct StatusCollector {
         self.now = now
     }
 
+    /// The token vault through the account; the host agent would need Touch ID.
     private var store: TokenStore? {
-        (try? host.get()).map { TokenStore(pass: $0.with(reason: "lw status: Agent-Tokens prüfen"), vault: global.tokenVault) }
+        account.map { TokenStore(pass: $0, vault: global.tokenVault) }
     }
 
     // MARK: Host
 
     public func hostSection(items: [VaultItem]?) -> StatusSection {
         var section = StatusSection(title: "Host-Agent \(global.hostAgent)")
-        switch host {
-        case .success:
-            section.lines.append(.ok("angemeldet, liest '\(global.tokenVault)'" + (items.map { " (\($0.count) Notizen)" } ?? "")))
-            if items == nil {
-                section.lines.append(.todo("'\(global.tokenVault)' nicht lesbar → lw host --setup"))
-            }
-        case let .failure(error):
-            section.lines.append(.todo("\(error)"))
+        let file = global.hostTokenFile.path
+        switch hostToken {
+        case .sealed: section.lines.append(.ok("host-token verschlüsselt (Secure Enclave)"))
+        case .plaintext: section.lines.append(.todo("host-token ist unverschlüsselt → lw host"))
+        case .missing: section.lines.append(.todo("\(file) fehlt → lw host --setup oder lw host --set-token"))
+        case let .exposed(mode): section.lines.append(.todo("\(file) ist für andere lesbar (\(mode)) → chmod 600 \(file)"))
+        case .invalid: section.lines.append(.todo("\(file) ist kein host-token von lw → lw host --set-token"))
+        }
+        if let items {
+            section.lines.append(.ok("'\(global.tokenVault)': \(items.count) Notizen"))
+        } else if account == nil {
+            section.lines.append(.info("Anmeldung nicht geprüft (braucht Touch ID) → lw host"))
+        } else {
+            section.lines.append(.todo("'\(global.tokenVault)' nicht lesbar"))
         }
         section.lines.append(expiryLine("Token", agent: global.hostAgent))
 

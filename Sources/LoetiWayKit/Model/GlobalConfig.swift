@@ -8,10 +8,14 @@ import Yams
 /// token_vault: lw-tokens       # Proton vault for all tokens; must start with lw-
 /// host_agent: lw-host          # the only agent with access to the token vault (viewer)
 /// warn_days: 14                # warn this many days before a token expires
+/// shared_vaults:               # company vaults several customers may read (viewer only)
+///   - agent-inventage-infra
 /// ```
 ///
-/// Next to the file: `host-token`, the host agent's token (mode 0600). Logins of pass-cli live
-/// in `~/.cache/loeti-way/sessions` (`$XDG_CACHE_HOME`).
+/// Next to the file: `host-token`, the host agent's token sealed with the Secure Enclave key in
+/// `host-key` (`HostToken`, `SecureEnclaveSealer`, both mode 0600), and `customers.yaml`
+/// (`CustomerRegistry`). Logins of pass-cli live in `~/.cache/loeti-way/sessions`
+/// (`$XDG_CACHE_HOME`), expiry dates in `~/.cache/loeti-way/agents.yaml`.
 public struct GlobalConfig: Equatable, Sendable {
     public static let defaultRoot = "/Volumes/Code"
     public static let defaultTokenVault = "lw-tokens"
@@ -21,22 +25,32 @@ public struct GlobalConfig: Equatable, Sendable {
     public var tokenVault: String
     public var hostAgent: String
     public var warnDays: Int
+    /// `agent-` vaults with company-wide values (e.g. Nexus) that several customers may read.
+    /// Only here, outside every project, so no agent-written config can declare one.
+    public var sharedVaults: Set<String>
     public var hostTokenFile: URL
+    /// Handle of the Secure Enclave key that seals `hostTokenFile`.
+    public var hostKeyFile: URL
     /// `customers.yaml`, see `CustomerRegistry`.
     public var registryFile: URL
-    /// `agents.yaml`, see `AgentExpiries`.
+    /// `agents.yaml` in the cache, see `AgentExpiries`.
     public var agentsFile: URL
+    /// Where `agents.yaml` used to be, next to the config; moved on start (`AgentExpiries.moveLegacy`).
+    public var legacyAgentsFile: URL
     public var sessionsDirectory: URL
 
     public init(root: URL, tokenVault: String = GlobalConfig.defaultTokenVault, hostAgent: String = GlobalConfig.defaultHostAgent,
-                warnDays: Int = 14, environment: [String: String] = [:]) {
+                warnDays: Int = 14, sharedVaults: Set<String> = [], environment: [String: String] = [:]) {
         self.root = root
         self.tokenVault = tokenVault
         self.hostAgent = hostAgent
         self.warnDays = warnDays
+        self.sharedVaults = sharedVaults
         self.hostTokenFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("host-token")
+        self.hostKeyFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("host-key")
         self.registryFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("customers.yaml")
-        self.agentsFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("agents.yaml")
+        self.agentsFile = Self.cacheURL(environment: environment).appendingPathComponent("agents.yaml")
+        self.legacyAgentsFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("agents.yaml")
         self.sessionsDirectory = Self.cacheURL(environment: environment).appendingPathComponent("sessions", isDirectory: true)
     }
 
@@ -45,9 +59,11 @@ public struct GlobalConfig: Equatable, Sendable {
         var tokenVault: String?
         var hostAgent: String?
         var warnDays: Int?
+        var sharedVaults: [String]?
 
         enum CodingKeys: String, CodingKey {
             case root
+            case sharedVaults = "shared_vaults"
             case tokenVault = "token_vault"
             case hostAgent = "host_agent"
             case warnDays = "warn_days"
@@ -88,6 +104,7 @@ public struct GlobalConfig: Equatable, Sendable {
             tokenVault: environment["LW_TOKEN_VAULT"] ?? file.tokenVault ?? defaultTokenVault,
             hostAgent: file.hostAgent ?? defaultHostAgent,
             warnDays: file.warnDays ?? 14,
+            sharedVaults: Set(file.sharedVaults ?? []),
             environment: environment
         )
     }
@@ -99,6 +116,11 @@ public struct GlobalConfig: Equatable, Sendable {
         }
         if hostAgent.trimmingCharacters(in: .whitespaces).isEmpty {
             throw LWError("'host_agent' ist leer")
+        }
+        for vault in sharedVaults.sorted() {
+            if let problem = VaultNaming.problem(agentVault: vault) {
+                throw LWError("shared_vaults: \(problem)")
+            }
         }
     }
 

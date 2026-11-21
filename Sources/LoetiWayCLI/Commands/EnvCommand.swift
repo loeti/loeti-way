@@ -8,7 +8,8 @@ struct EnvCommand: AsyncParsableCommand {
         abstract: "export-Zeilen für direnv: Tokens und env-Werte des Ordners.",
         discussion: """
         Für die .envrc: eval "$(lw env)". Liest mit dem Agent des Kunden aus dessen Vaults; dessen
-        Token holt der Host-Agent (lw host) aus dem Token-Vault. Im Projektordner mit
+        Token holt der Host-Agent (lw host) aus dem Token-Vault, nur wenn
+        sich der Agent neu anmelden muss (Touch ID). Im Projektordner mit
         .loeti-way-project.yaml ersetzen dessen Tokens und env-Werte die des Kunden; ein kaputtes
         oder nicht registriertes Projekt bekommt nichts. Gesetzt wird LW_ENV_<NAME>, Asylum macht
         daraus <NAME>.
@@ -42,7 +43,7 @@ struct EnvCommand: AsyncParsableCommand {
             return
         }
         let result = EnvExport.build(directory: folder, global: context.global, registry: registry, sessions: context.sessions) {
-            try HostToken.read(context.global.hostTokenFile)
+            try context.hostToken(reason: "den Host-Agent für lw env in \(folder.lastPathComponent) anmelden")
         }
         for warning in result.warnings {
             Console.error("lw env: \(warning)")

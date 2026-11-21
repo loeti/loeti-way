@@ -10,7 +10,7 @@ struct LW: AsyncParsableCommand {
         discussion: """
         Jeder Kundenordner hat eine .loeti-way.yaml. lw legt danach einen Proton-Pass-Agent an,
         gibt ihm genau die konfigurierten Vaults frei und legt seinen Token im Token-Vault ab.
-        Diesen Vault liest nur der Host-Agent (lw host). Tokens wie der GitHub-Token liegen im
+        Diesen Vault liest nur der Host-Agent (lw host), mit Touch ID und nur kurz. Tokens wie der GitHub-Token liegen im
         Vault des Kunden (agent-<kunde>) oder eines Projekts (agent-<kunde>-<projekt>), mit
         festem Titel pro Anbieter. Beim Betreten eines Ordners setzt `lw env` (aus der .envrc)
         die Variablen, Asylum reicht sie weiter.
@@ -71,9 +71,16 @@ struct AppContext {
         return result
     }
 
-    /// The host agent's login, logging in with `host-token` if needed.
-    func host() throws -> PassCLI {
-        try sessions.agent(SessionStore.host, expected: global.hostAgent) { try HostToken.read(global.hostTokenFile) }
+    var sealer: SecureEnclaveSealer { SecureEnclaveSealer(keyFile: global.hostKeyFile) }
+
+    /// Decrypts `host-token`; asks for Touch ID. `reason` completes "lw möchte …".
+    func hostToken(reason: String) throws -> String {
+        try HostToken.read(global.hostTokenFile, sealer: sealer, reason: reason)
+    }
+
+    /// The host agent for this process: logs in on first use, `end()` logs out.
+    func hostLogin(reason: String) -> HostLogin {
+        HostLogin(sessions: sessions, expected: global.hostAgent) { try hostToken(reason: reason) }
     }
 
     static func make(_ options: CommonOptions) throws -> AppContext {
@@ -88,8 +95,11 @@ struct AppContext {
             global.tokenVault = tokenVault
         }
         try global.validate()
+        // Best effort: if it can't move, lw status only lacks expiry dates until the next --konto.
+        try? AgentExpiries.moveLegacy(from: global.legacyAgentsFile, to: global.agentsFile)
         let runner = ProcessRunner(executable: environment["LW_PASS_CLI"] ?? "pass-cli")
-        return AppContext(global: global, sessions: SessionStore(base: global.sessionsDirectory, runner: runner))
+        let key = try SessionKey.loadOrCreate()
+        return AppContext(global: global, sessions: SessionStore(base: global.sessionsDirectory, runner: runner, encryptionKey: key))
     }
 
     var cwd: URL { URL(fileURLWithPath: FileManager.default.currentDirectoryPath) }

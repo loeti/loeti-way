@@ -7,12 +7,15 @@ struct StatusCommand: AsyncParsableCommand {
         commandName: "status",
         abstract: "Zeigen, was Aufmerksamkeit braucht: Tokens, env, .envrc, Repos ohne passenden Token.",
         discussion: """
-        Ohne Konto: Host-Agent und Agent-Tokens im Token-Vault; mit dem Agent jedes Kunden seine
+        Ohne Konto: host-token; mit dem Agent jedes Kunden seine
         Tokens und env-Einträge, beim GitHub-Token Ablauf und welche Repos er abdeckt; .envrc,
         jedes git-Repo bis 2 Ebenen unter einem Kunden und Repos ohne Kunde.
         Ablaufdaten der Proton-Agents stammen dann von der letzten Prüfung mit dem Konto.
 
-        Mit --konto zusätzlich die Rechte aller Agents und frische Ablaufdaten.
+        Touch ID nur, wenn sich ein Kunden-Agent neu anmelden muss.
+
+        Mit --konto zusätzlich die Rechte aller Agents, die Agent-Tokens im Token-Vault und
+        frische Ablaufdaten.
         Endet mit Status 1, wenn etwas zu tun ist (!).
         """
     )
@@ -42,23 +45,18 @@ struct StatusCommand: AsyncParsableCommand {
         }
         customers.sort { $0.config.customer.localizedCaseInsensitiveCompare($1.config.customer) == .orderedAscending }
 
-        let host: Result<PassCLI, LWError>
-        do {
-            host = .success(try context.host())
-        } catch let error as LWError {
-            host = .failure(error)
-        } catch {
-            host = .failure(LWError("\(error)"))
-        }
+        // Only logs in (Touch ID) if a customer's agent has to log in, then once for all.
+        let host = context.hostLogin(reason: "den Host-Agent für lw status anmelden")
+        defer { host.end() }
         let collector = StatusCollector(
             global: global,
             registry: try CustomerRegistry.load(global.registryFile),
             expiries: AgentExpiries.load(global.agentsFile),
-            host: host,
+            hostToken: HostToken.state(global.hostTokenFile),
             defaultSession: try? context.sessions.defaultSession().session(),
             checker: offline ? nil : LiveGitHubChecker(),
             agentLogin: { config in
-                try context.sessions.customerAgent(config, tokenVault: global.tokenVault, reason: "lw status") { try context.host() }
+                try context.sessions.customerAgent(config, tokenVault: global.tokenVault, reason: "lw status") { try host.read($0) }
             },
             now: Date()
         )

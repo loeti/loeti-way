@@ -55,26 +55,36 @@ public struct PassCLI {
     static let tokenVariable = "PROTON_PASS_PERSONAL_ACCESS_TOKEN"
     static let sessionVariable = "PROTON_PASS_SESSION_DIR"
     static let reasonVariable = "PROTON_PASS_AGENT_REASON"
+    static let keyProviderVariable = "PROTON_PASS_KEY_PROVIDER"
+    static let encryptionKeyVariable = "PROTON_PASS_ENCRYPTION_KEY"
 
     private let runner: any CommandRunner
     public let sessionDirectory: URL?
     public let reason: String?
+    /// Encrypts the session (`SessionKey`). nil: pass-cli's own key from the keychain, which
+    /// any pass-cli process gets; lw only uses that to look at the default session.
+    let encryptionKey: String?
 
-    public init(runner: any CommandRunner, sessionDirectory: URL? = nil, reason: String? = nil) {
+    public init(runner: any CommandRunner, sessionDirectory: URL? = nil, reason: String? = nil, encryptionKey: String? = nil) {
         self.runner = runner
         self.sessionDirectory = sessionDirectory
         self.reason = reason
+        self.encryptionKey = encryptionKey
     }
 
     /// The same login with another reason for the audit log.
     public func with(reason: String) -> PassCLI {
-        PassCLI(runner: runner, sessionDirectory: sessionDirectory, reason: reason)
+        PassCLI(runner: runner, sessionDirectory: sessionDirectory, reason: reason, encryptionKey: encryptionKey)
     }
 
     var environment: [String: String] {
         var environment: [String: String] = [:]
         environment[Self.sessionVariable] = sessionDirectory?.path
         environment[Self.reasonVariable] = reason
+        if let encryptionKey {
+            environment[Self.keyProviderVariable] = "env"
+            environment[Self.encryptionKeyVariable] = encryptionKey
+        }
         return environment
     }
 

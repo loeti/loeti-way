@@ -79,6 +79,17 @@ public struct CustomerRegistry: Equatable, Sendable {
             Set(vaults.map { String($0.split(separator: ":").first ?? "") })
         }
 
+        func role(of vault: String) -> String? {
+            vaults.first { $0.hasPrefix(vault + ":") }.map { String($0.dropFirst(vault.count + 1)) }
+        }
+
+        /// The vaults lw stores this customer's provider tokens in: `agent-<customer>` and
+        /// `agent-<customer>-<folder>` per project.
+        var tokenVaults: Set<String> {
+            Set([VaultNaming.agentVault(customer: customer)]
+                + projects.keys.map { VaultNaming.projectVault(customer: customer, project: URL(fileURLWithPath: $0).lastPathComponent) })
+        }
+
         /// Vaults that values are read from, customer and projects.
         var exportVaults: Set<String> {
             Set(([exports] + Array(projects.values)).flatMap(\.values).compactMap { PassReference($0)?.vault })
@@ -162,10 +173,20 @@ public struct CustomerRegistry: Equatable, Sendable {
     }
 
     /// Adds or replaces the entry for the folder. Two customers never share an agent or its
-    /// note, and a vault values are read from belongs to one customer only.
-    public mutating func register(_ loaded: LoadedCustomer) throws {
+    /// note, and a vault values are read from belongs to one customer only, unless it is one of
+    /// `sharedVaults` (`GlobalConfig.sharedVaults`): every customer granted one gets it as viewer
+    /// only, and it is never a vault lw stores a customer's tokens in.
+    public mutating func register(_ loaded: LoadedCustomer, sharedVaults: Set<String> = []) throws {
         let current = Entry(loaded)
         let others = entries.filter { $0.directory != current.directory }
+        for vault in current.grantedVaults.intersection(sharedVaults).sorted() {
+            if let role = current.role(of: vault), role != VaultRole.viewer.rawValue {
+                throw LWError("Vault '\(vault)' ist gemeinsam (shared_vaults) und darf nur als viewer freigegeben werden, nicht als \(role)")
+            }
+            if let owner = (others + [current]).first(where: { $0.tokenVaults.contains(vault) }) {
+                throw LWError("Vault '\(vault)' kann nicht gemeinsam sein (shared_vaults): darin liegen die Tokens von \(owner.customer) (\(owner.directory))")
+            }
+        }
         for other in others {
             if other.agent == current.agent {
                 throw LWError("Agent '\(current.agent)' gehört schon zu \(other.customer) (\(other.directory))")
@@ -173,9 +194,15 @@ public struct CustomerRegistry: Equatable, Sendable {
             if other.protonTokenItem == current.protonTokenItem {
                 throw LWError("Notiz '\(current.protonTokenItem)' gehört schon zu \(other.customer) (\(other.directory))")
             }
-            if let shared = current.exportVaults.intersection(other.grantedVaults).sorted().first
-                ?? other.exportVaults.intersection(current.grantedVaults).sorted().first {
-                throw LWError("Vault '\(shared)' ist auch \(other.customer) (\(other.directory)) freigegeben; ein Vault mit Tokens oder env-Werten gehört nur einem Kunden")
+            let overlap = current.exportVaults.intersection(other.grantedVaults)
+                .union(other.exportVaults.intersection(current.grantedVaults))
+            for vault in overlap.sorted() {
+                guard sharedVaults.contains(vault) else {
+                    throw LWError("Vault '\(vault)' ist auch \(other.customer) (\(other.directory)) freigegeben; ein Vault mit Tokens oder env-Werten gehört nur einem Kunden. Ist er für alle Kunden gedacht (z.B. Firmen-Infrastruktur), trag ihn in ~/.config/loeti-way/config.yaml unter shared_vaults ein")
+                }
+                if let role = other.role(of: vault), role != VaultRole.viewer.rawValue {
+                    throw LWError("Vault '\(vault)' ist gemeinsam (shared_vaults), aber \(other.customer) (\(other.directory)) hat ihn als \(role); gemeinsame Vaults nur als viewer. Korrigiere dort und führe lw apply \(other.customer) aus")
+                }
             }
         }
         entries = others + [current]

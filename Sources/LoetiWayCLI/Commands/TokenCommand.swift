@@ -55,7 +55,10 @@ struct GitHubTokenCommand: AsyncParsableCommand {
         print("GitHub-Token für \(target.label), abgelegt in '\(target.vault)' / '\(target.itemTitle)'")
         // The customer's agent can see whether a note exists; the account is only needed to store.
         let stored = (try? context.sessions
-            .customerAgent(loaded.config, tokenVault: context.global.tokenVault, reason: "lw token") { try context.host() }
+            .customerAgent(loaded.config, tokenVault: context.global.tokenVault, reason: "lw token") { read in
+                try context.sessions.withHost(expected: context.global.hostAgent,
+                                              token: { try context.hostToken(reason: "den Host-Agent für lw token anmelden") }, read)
+            }
             .with(reason: "lw token: vorhandenen Token suchen")
             .listItems(vault: target.vault)
             .contains { $0.isActive && $0.title == target.itemTitle }) ?? false

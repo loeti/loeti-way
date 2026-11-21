@@ -53,7 +53,7 @@ struct ApplyCommand: AsyncParsableCommand {
             print("Abgebrochen.")
             throw ExitCode.failure
         }
-        try registry.register(loaded)
+        try registry.register(loaded, sharedVaults: context.global.sharedVaults)
         try registry.save(context.global.registryFile)
         print("  ✓ registriert")
     }

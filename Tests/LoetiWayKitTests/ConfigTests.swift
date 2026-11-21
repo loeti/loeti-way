@@ -108,6 +108,10 @@ struct ConfigTests {
         for name in ["Agent Tokens", "agent-tokens", "tokens", "lw-", "lw-Tokens"] {
             #expect(throws: LWError.self) { try GlobalConfig(root: root, tokenVault: name).validate() }
         }
+        try GlobalConfig(root: root, sharedVaults: ["agent-firma-infra"]).validate()
+        for name in ["Firma Infra", "lw-tokens", "infra"] {
+            #expect(throws: LWError.self) { try GlobalConfig(root: root, sharedVaults: [name]).validate() }
+        }
     }
 
     @Test("validation collects every problem")
@@ -145,12 +149,13 @@ struct ConfigTests {
         #expect(config.root.path == GlobalConfig.defaultRoot)
         #expect(config.tokenVault == "lw-tokens")
 
-        try Fixtures.write("root: ~/Code\ntoken_vault: Tokens\nwarn_days: 30\n",
+        try Fixtures.write("root: ~/Code\ntoken_vault: Tokens\nwarn_days: 30\nshared_vaults: [agent-firma-infra]\n",
                            to: home.appendingPathComponent(".config/loeti-way/config.yaml"))
         config = try GlobalConfig.load(environment: environment)
         #expect(config.root.path == home.appendingPathComponent("Code").path)
         #expect(config.tokenVault == "Tokens")
         #expect(config.warnDays == 30)
+        #expect(config.sharedVaults == ["agent-firma-infra"])
 
         config = try GlobalConfig.load(environment: environment.merging(["LW_ROOT": "/x"]) { $1 })
         #expect(config.root.path == "/x")

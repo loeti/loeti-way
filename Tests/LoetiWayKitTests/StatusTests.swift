@@ -61,7 +61,7 @@ struct StatusTests {
             global: tree.global,
             registry: registry,
             expiries: AgentExpiries(expires: ["agent-kundea": days(5), "lw-host": days(60)], checked: days(-1)),
-            host: .success(PassCLI(runner: runner, sessionDirectory: URL(fileURLWithPath: "/s/host"))),
+            hostToken: .sealed,
             defaultSession: defaultSession,
             checker: checker,
             agentLogin: agentLogin ?? { _ in PassCLI(runner: runner, sessionDirectory: URL(fileURLWithPath: "/s/agent")) },
@@ -89,7 +89,8 @@ struct StatusTests {
         let report = await collector.collect([customer])
 
         #expect(!report.host.needsAttention)
-        #expect(report.host.lines.contains { $0.text.contains("1 Notizen") })
+        #expect(report.host.lines.contains(.ok("host-token verschlüsselt (Secure Enclave)")))
+        #expect(report.host.lines.contains(.info("Anmeldung nicht geprüft (braucht Touch ID) → lw host")))
         #expect(report.host.lines.contains { $0.text.hasPrefix("Token (lw-host): läuft ab am") && $0.text.contains("Stand") })
         #expect(report.host.lines.contains(.ok("Normale pass-cli-Anmeldung leer")))
 
@@ -112,10 +113,11 @@ struct StatusTests {
         #expect(texts(section, .info).contains("notes: kein GitHub-origin"))
         #expect(!todo.contains { $0.hasPrefix("web:") })
 
-        // Reading only: lists and views, nothing changed. Agent tokens with the host, the rest with the agent.
+        // Reading only: lists and views, nothing changed, all with the customer's agent. The token
+        // vault isn't read without the account: the host agent would need Touch ID.
         #expect(runner.mutations.isEmpty)
         #expect(runner.calls.allSatisfy { $0.environment["PROTON_PASS_AGENT_REASON"] != nil })
-        #expect(runner.calls.filter { $0.sessionDirectory == "/s/host" }.allSatisfy { $0.arguments.contains("lw-tokens") })
+        #expect(!runner.calls.contains { $0.arguments.contains("lw-tokens") })
 
         let orphans = try #require(StatusCollector.orphans(root: tree.root))
         #expect(orphans.lines.map(\.text) == ["other/tool (loeti/tool): unter einen Kundenordner verschieben oder lw init"])
@@ -161,7 +163,12 @@ struct StatusTests {
         runner.on(["item", "list", "--vault-name", "agent-kundea-web"], stdout: #"{"items": []}"#)
         runner.on(["item", "list", "--vault-name", "agent-kundea"], stdout: #"{"items": [{"id": "2", "share_id": "a", "title": "GitHub Token"}]}"#)
         runner.on(["item", "list", "--vault-name", "lw-tokens"], stdout: #"{"items": []}"#)
-        let (collector, customer) = try collector(tree, runner: runner, checker: nil, defaultSession: .account(username: "loeti"))
+        var (collector, customer) = try collector(tree, runner: runner, checker: nil, defaultSession: .account(username: "loeti"))
+        let withoutAccount = await collector.collect([customer])
+        // The agent tokens in the token vault are only checked with the account (no Touch ID).
+        #expect(!texts(try #require(withoutAccount.customers.first), .attention).contains { $0.hasPrefix("Token des Agents fehlt") })
+        collector.account = PassCLI(runner: runner, sessionDirectory: URL(fileURLWithPath: "/s/account"))
+        collector.agents = []
         let report = await collector.collect([customer])
         let section = try #require(report.customers.first)
         let todo = texts(section, .attention)
@@ -192,12 +199,20 @@ struct StatusTests {
         var (collector, customer) = try collector(tree, runner: FakeRunner(), checker: checker) { _ in
             throw LWError("Host-Agent: host-token fehlt → lw host")
         }
-        collector.host = .failure(LWError("host-token fehlt"))
+        collector.hostToken = .missing
         let report = await collector.collect([customer])
-        #expect(report.host.lines.contains(.todo("host-token fehlt")))
+        #expect(report.host.lines.contains { $0.level == .attention && $0.text.hasSuffix("host-token fehlt → lw host --setup oder lw host --set-token") })
         let section = try #require(report.customers.first)
         #expect(texts(section, .attention).contains { $0.hasPrefix("Agent-Anmeldung: Host-Agent: host-token fehlt") })
         #expect(texts(section, .info).contains("Tokens und env nicht prüfbar"))
+    }
+
+    @Test("a plain-text host-token of an older version is flagged")
+    func plaintextHostToken() async throws {
+        var (collector, customer) = try collector(try makeTree(), runner: runner(), checker: nil)
+        collector.hostToken = .plaintext
+        let report = await collector.collect([customer])
+        #expect(report.host.lines.contains(.todo("host-token ist unverschlüsselt → lw host")))
     }
 
     @Test("with the account: grants of the customer's and the host agent")
@@ -222,7 +237,8 @@ struct StatusTests {
         let section = try #require(report.customers.first)
         #expect(texts(section, .ok).contains("Rechte wie konfiguriert"))
         #expect(texts(section, .ok).contains { $0.hasPrefix("Agent agent-kundea: läuft ab") && !$0.contains("Stand") })
-        // The host agent may only read the token vault.
+        // The account reads the token vault; the host agent may only read that vault.
+        #expect(report.host.lines.contains(.ok("'lw-tokens': 1 Notizen")))
         #expect(report.host.lines.contains(.todo("Rechte weichen ab → lw host --setup")))
         #expect(report.host.lines.contains(.info("- Vault 'agent-kundea' (viewer) entziehen")))
         #expect(runner.mutations.isEmpty)
@@ -262,5 +278,26 @@ struct StatusTests {
         try expiries.save(file)
         #expect(AgentExpiries.load(file) == expiries)
         #expect(AgentExpiries.load(file.deletingLastPathComponent().appendingPathComponent("missing")) == AgentExpiries())
+    }
+
+    @Test("agents.yaml moves from the config to the cache folder")
+    func expiriesMove() throws {
+        let home = try Fixtures.temporaryDirectory()
+        let global = GlobalConfig(root: home, environment: ["HOME": home.path])
+        #expect(global.agentsFile.path == home.appendingPathComponent(".cache/loeti-way/agents.yaml").path)
+        try AgentExpiries.moveLegacy(from: global.legacyAgentsFile, to: global.agentsFile)  // nothing there
+
+        var expiries = AgentExpiries()
+        expiries.record([ProtonAgent(id: "1", name: "lw-host", expires: days(30))], now: now)
+        try expiries.save(global.legacyAgentsFile)
+        try AgentExpiries.moveLegacy(from: global.legacyAgentsFile, to: global.agentsFile)
+        #expect(!FileManager.default.fileExists(atPath: global.legacyAgentsFile.path))
+        #expect(AgentExpiries.load(global.agentsFile) == expiries)
+
+        // Both there: the cache is newer, the old file goes.
+        try AgentExpiries().save(global.legacyAgentsFile)
+        try AgentExpiries.moveLegacy(from: global.legacyAgentsFile, to: global.agentsFile)
+        #expect(!FileManager.default.fileExists(atPath: global.legacyAgentsFile.path))
+        #expect(AgentExpiries.load(global.agentsFile) == expiries)
     }
 }

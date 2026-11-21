@@ -9,10 +9,13 @@ struct HostCommand: AsyncParsableCommand {
         discussion: """
         Der Host-Agent ist der einzige Agent mit Zugriff auf den Token-Vault, und nur als Viewer.
         Dort liegen nur die Tokens der Proton-Agents; mit ihnen lesen die Agents der Kunden.
-        Er bleibt auf dem Mac angemeldet, in einer eigenen Sitzung von lw. Sein Token liegt in
-        ~/.config/loeti-way/host-token (nur für dich lesbar).
+        Er wird nur angemeldet, wenn sich der Agent eines Kunden anmelden muss, und gleich wieder
+        abgemeldet. Sein Token liegt in ~/.config/loeti-way/host-token, verschlüsselt mit einem
+        Schlüssel der Secure Enclave (host-key); entschlüsseln geht nur mit Touch ID bzw. deinem
+        Passwort.
 
-        Ohne Option: prüft Datei und Anmeldung, ohne dein Konto.
+        Ohne Option: verschlüsselt einen host-token älterer Versionen und prüft die Anmeldung
+        (Touch ID), ohne dein Konto.
         """
     )
 
@@ -46,8 +49,8 @@ struct HostCommand: AsyncParsableCommand {
                 .trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
                 throw LWError("Kein Token eingegeben, nichts geändert.")
             }
-            try HostToken.write(token, to: global.hostTokenFile)
-            print("✓ Abgelegt in \(global.hostTokenFile.path)")
+            try HostToken.write(token, to: global.hostTokenFile, sealer: context.sealer)
+            print("✓ Verschlüsselt abgelegt in \(global.hostTokenFile.path)")
             try login(context)
             print("Rechte prüfen und einschränken: lw host --setup")
             return
@@ -62,14 +65,14 @@ struct HostCommand: AsyncParsableCommand {
                     guard let agent else { throw LWError("Host-Agent '\(global.hostAgent)' gibt es nicht. Zuerst: lw host --setup") }
                     print("Host-Agent '\(agent.name)', bisher \(Format.expiry(agent.expires, now: Date())). Der alte Token wird sofort ungültig.")
                     guard yes || Console.confirm("Mit Laufzeit \(lifetime.rawValue) erneuern?") else { throw ExitCode.failure }
-                    try saveNewToken(try pass.renewAgent(name: agent.name, lifetime: lifetime), global: global)
+                    try saveNewToken(try pass.renewAgent(name: agent.name, lifetime: lifetime), context: context)
                     return
                 }
                 guard setup else { return }
                 if agent == nil {
                     print("+ Host-Agent '\(global.hostAgent)' anlegen (Laufzeit \(lifetime.rawValue)), Token in \(global.hostTokenFile.path)")
                     guard yes || Console.confirm("Anlegen?") else { throw ExitCode.failure }
-                    try saveNewToken(try pass.createAgent(name: global.hostAgent, lifetime: lifetime), global: global)
+                    try saveNewToken(try pass.createAgent(name: global.hostAgent, lifetime: lifetime), context: context)
                 }
                 let existing = try pass.listAgents().first { $0.name == global.hostAgent }
                 guard let existing else { throw LWError("Host-Agent '\(global.hostAgent)' nicht gefunden") }
@@ -97,20 +100,28 @@ struct HostCommand: AsyncParsableCommand {
             return
         }
 
-        // Check only, without the account.
-        _ = try HostToken.read(global.hostTokenFile)
-        print("✓ \(global.hostTokenFile.path)")
-        let host = try context.host()
-        print("✓ Anmeldung: \(try host.session())")
-        let items = try context.store(host.with(reason: "lw host: Token-Vault prüfen")).items()
-        print("✓ '\(global.tokenVault)' lesbar, \(items.count) Notiz(en)")
+        // Without the account: convert an old plain-text file, then log in once.
+        let file = global.hostTokenFile
+        switch HostToken.state(file) {
+        case .plaintext:
+            try HostToken.write(try HostToken.readPlaintext(file), to: file, sealer: context.sealer)
+            print("✓ \(file.path) mit dem Schlüssel der Secure Enclave verschlüsselt (\(global.hostKeyFile.path))")
+        case .sealed:
+            print("✓ \(file.path) verschlüsselt")
+        case .missing, .exposed, .invalid:
+            break  // reading reports it
+        }
+        try login(context)
+        // Logins of older versions: the host agent stayed logged in there.
+        context.sessions.removeStaleHosts()
     }
 
     /// The old token is already invalid: if writing fails, show the new one once.
-    private func saveNewToken(_ token: String, global: GlobalConfig) throws {
+    private func saveNewToken(_ token: String, context: AppContext) throws {
+        let global = context.global
         do {
-            try HostToken.write(token, to: global.hostTokenFile)
-            print("✓ Token in \(global.hostTokenFile.path)")
+            try HostToken.write(token, to: global.hostTokenFile, sealer: context.sealer)
+            print("✓ Token verschlüsselt in \(global.hostTokenFile.path)")
         } catch {
             Console.error("Schreiben fehlgeschlagen: \(error)")
             Console.error("Der neue Token wird nur jetzt angezeigt. Ablegen mit: lw host --set-token")
@@ -119,8 +130,14 @@ struct HostCommand: AsyncParsableCommand {
         }
     }
 
+    /// Logs in (Touch ID), reads the token vault's list and logs out again.
     private func login(_ context: AppContext) throws {
-        let host = try context.sessions.relogin(SessionStore.host, expected: context.global.hostAgent, token: HostToken.read(context.global.hostTokenFile))
-        print("✓ Host-Agent angemeldet: \(try host.session())")
+        let global = context.global
+        let count = try context.sessions.withHost(expected: global.hostAgent,
+                                                  token: { try context.hostToken(reason: "den Host-Agent zur Prüfung anmelden") }) { host in
+            print("✓ Host-Agent angemeldet: \(try host.session())")
+            return try context.store(host.with(reason: "lw host: Token-Vault prüfen")).items().count
+        }
+        print("✓ '\(global.tokenVault)' lesbar, \(count) Notiz(en); Host-Agent wieder abgemeldet")
     }
 }

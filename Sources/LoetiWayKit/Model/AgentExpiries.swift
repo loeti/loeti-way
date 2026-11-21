@@ -1,9 +1,9 @@
 import Foundation
 import Yams
 
-/// `~/.config/loeti-way/agents.yaml`: when each agent's token expires, as last seen with the
+/// `~/.cache/loeti-way/agents.yaml`: when each agent's token expires, as last seen with the
 /// account (`apply`, `renew`, `host`, `status --konto`). Lets `lw status` warn without logging
-/// the account in; the agents' grants still need it.
+/// the account in; the agents' grants still need it. A cache: lost, the next `--konto` refills it.
 public struct AgentExpiries: Equatable, Sendable {
     public var expires: [String: Date]
     public var checked: Date?
@@ -30,6 +30,19 @@ public struct AgentExpiries: Equatable, Sendable {
             expires: decoded.agents.compactMapValues { formatter.date(from: $0) },
             checked: decoded.checked.flatMap { formatter.date(from: $0) }
         )
+    }
+
+    /// Moves `agents.yaml` from where it used to be (next to the config) to `file`. If both
+    /// exist, the old one is stale and deleted.
+    public static func moveLegacy(from legacy: URL, to file: URL) throws {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: legacy.path) else { return }
+        if manager.fileExists(atPath: file.path) {
+            try manager.removeItem(at: legacy)
+        } else {
+            try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try manager.moveItem(at: legacy, to: file)
+        }
     }
 
     public func save(_ file: URL) throws {
