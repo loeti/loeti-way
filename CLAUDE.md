@@ -9,7 +9,7 @@ swift test                  # swift-testing, not XCTest
 swift test --filter 'LoetiWayKitTests.Access plan'
 ```
 
-In an Asylum container there is no Swift toolchain: build and test through the `xcodebuild` host MCP server (workflow `swift-package`, see `.xcodebuildmcp/config.yaml`).
+In an Asylum container there is no Swift toolchain: build and test through the `xcodebuild` host MCP server (workflow `swift-package`, see `.xcodebuildmcp/config.yaml`). Its results show only the overall status; pass the reported `buildLogPath` to `xcsift_parse_build_log` (xcsift sits in front of the bridge and reads the log on the host) for test counts, errors with file:line and, with `warnings: true`, the warnings.
 
 ## Architecture
 
