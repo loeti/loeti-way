@@ -306,4 +306,19 @@ GitHub-Token: `lw token github`. Kunden-Agent: `lw renew <kunde>`. Host-Agent: `
 ```sh
 swift build -c release
 cp .build/release/lw /Volumes/Tools/bin/      # oder ein anderer Ordner im PATH
+cp .build/release/lb /Volumes/Tools/bin/
 ```
+
+## loeti-bench (`lb`)
+
+Ein eigenes Programm ohne Zugriff auf Secrets, das auf dem Mac Dateien zeigt und Mitteilungen anzeigt. Es öffnet nur, was im aktuellen Ordner liegt.
+
+```sh
+lb open README.md --line 12     # in Zed öffnen
+lb notify "Tests sind durch"    # macOS-Mitteilung
+lb mcp                          # MCP-Server für Agents (open_in_editor, notify)
+```
+
+Agents können über `lb mcp` nur Dateien öffnen, keine Ordner: Zed liest aus einem Ordner auch `.zed`, und das kann ein Agent geschrieben haben. Lass darum in Zed die Vertrauensabfrage für Projekte eingeschaltet, auch wenn du selbst `lb open .` verwendest.
+
+Liegt `zed` nicht im `PATH`, setze `LB_ZED` auf den vollen Pfad.

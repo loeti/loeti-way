@@ -13,6 +13,8 @@ In an Asylum container there is no Swift toolchain: build and test through the `
 
 ## Architecture
 
+Two programs in one package: `lw` (`LoetiWay…`, access and secrets) and `lb` (`LoetiBench…`, opens files and shows notifications on the host). `lb mcp` (`BenchServer`) takes requests from agents in containers, so `LoetiBenchKit` and `LoetiBenchCLI` never depend on `LoetiWayKit`; if `lb` needs something from `lw`, it runs the `lw` program. The MCP SDK is a dependency of `lb` only. In `lb`, every path goes through `ProjectBoundary` (inside the start folder, symlinks resolved), folders open only for the user (`lb open`), never over MCP (an agent-written `.zed` would be loaded), processes start through `Launcher` without a shell, and there is no general "run a command". The rest of this section is about `lw`.
+
 `LoetiWayKit` holds all logic; `LoetiWayCLI` is ArgumentParser wiring and printing only, without tests. New behaviour belongs in the kit.
 
 - `PassCLI` is the only place that knows pass-cli's arguments and JSON. The shapes come from pass-cli's source (`pass-cli/src/commands/agent`, `pass/src/personal_access_token`), not from the docs. `list-access` is internally tagged by `type`; a role is `"Viewer"` or `{"Custom": …}`.
