@@ -12,13 +12,16 @@ public struct Editor: Sendable {
         self.executable = executable
     }
 
-    /// Folders only with `allowFolder`, for the user's own `lb open`: Zed reads settings and
-    /// tasks from a folder's `.zed`, which an agent can write.
+    /// Folders only with `allowFolder`, for the user's own `lb open` and `lb mcp --folders`: Zed
+    /// reads settings and tasks from a folder's `.zed`, which an agent can write. Only Zed's
+    /// Restricted Mode protects from that.
     public func open(_ path: String, line: Int? = nil, allowFolder: Bool = false) throws {
         var target = try boundary.resolve(path)
         let type = try FileManager.default.attributesOfItem(atPath: target)[.type] as? FileAttributeType
         guard type == .typeRegular || (type == .typeDirectory && allowFolder) else {
-            throw BenchError("'\(path)' ist keine Datei. Ordner öffnet nur der Benutzer selbst, mit 'lb open'")
+            throw BenchError(
+                "'\(path)' ist keine Datei. Ordner öffnet der Benutzer selbst mit 'lb open', für Agents nur mit 'lb mcp --folders'"
+            )
         }
         if let line {
             guard type == .typeRegular else { throw BenchError("Eine Zeile geht nur bei Dateien") }

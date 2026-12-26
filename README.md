@@ -321,10 +321,11 @@ lb open README.md --line 12     # in Zed öffnen
 lb notify "Tests sind durch"    # macOS-Mitteilung
 lb format Sources/**/*.swift    # mit swift format, braucht eine .swift-format im Projekt
 lb mcp                          # MCP-Server für Agents (open_in_editor, notify, format_swift)
+lb mcp --folders                # dito, open_in_editor öffnet auch Ordner
 lb mcp --tuist                  # eigener Server nur mit tuist_install und tuist_generate
 ```
 
-Agents können über `lb mcp` nur Dateien öffnen, keine Ordner: Zed liest aus einem Ordner auch `.zed`, und das kann ein Agent geschrieben haben. Lass darum in Zed die Vertrauensabfrage für Projekte eingeschaltet, auch wenn du selbst `lb open .` verwendest.
+Agents können über `lb mcp` nur Dateien öffnen, Ordner erst mit `lb mcp --folders`: Zed liest aus einem Ordner auch `.zed`, und das kann ein Agent geschrieben haben. Davor schützt der Restricted Mode von Zed. Lass darum in den Zed-Einstellungen unter «Security» die Option «Trust All Projects By Default» ausgeschaltet, auch wenn du selbst `lb open .` verwendest, und vertraue nie einem übergeordneten Ordner wie `/Volumes/Code`.
 
 Liegt `zed` nicht im `PATH`, setze `LB_ZED` auf den vollen Pfad, für Tuist `LB_TUIST`.
 
@@ -337,7 +338,7 @@ kits:
   host-mcp:
     servers:
       lb:                                      # ohne projects: für alle Projekte
-        command: ["/Volumes/Tools/bin/lb", "mcp"]
+        command: ["/Volumes/Tools/bin/lb", "mcp"]   # für Ordner zusätzlich "--folders"
         env: {LB_ZED: "/usr/local/bin/zed"}
       lb-tuist:                                # zusätzlich, nur für einzelne Projekte
         command: ["/Volumes/Tools/bin/lb", "mcp", "--tuist"]

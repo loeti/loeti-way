@@ -82,14 +82,24 @@ struct MCPCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "mcp",
         abstract: "MCP-Server über stdin/stdout, für Agents im Container.",
-        discussion:
-            "Bietet open_in_editor, notify und format_swift an, beschränkt auf den Ordner, in dem er gestartet wurde."
+        discussion: """
+            Bietet open_in_editor (nur Dateien, mit --folders auch Ordner), notify und format_swift an, \
+            beschränkt auf den Ordner, in dem er gestartet wurde. Mit --tuist stattdessen nur tuist_install \
+            und tuist_generate.
+            """
     )
 
     @Flag(
         help: "Nur tuist install und generate anbieten. Damit kann ein Agent über Manifeste Code auf dem Mac ausführen."
     )
     var tuist = false
+
+    @Flag(help: "Agents dürfen auch Ordner öffnen. Zed darf dafür nicht allen Projekten automatisch vertrauen.")
+    var folders = false
+
+    func validate() throws {
+        if tuist && folders { throw ValidationError("--folders und --tuist gehören zu verschiedenen Servern") }
+    }
 
     func run() async throws {
         let boundary = try LB.boundary()
@@ -106,7 +116,8 @@ struct MCPCommand: AsyncParsableCommand {
                     version: LB.version,
                     editor: LB.editor(boundary),
                     notifier: LB.notifier(boundary),
-                    formatter: LB.formatter(boundary)
+                    formatter: LB.formatter(boundary),
+                    folders: folders
                 )
             }
         try await server.start(transport: StdioTransport())

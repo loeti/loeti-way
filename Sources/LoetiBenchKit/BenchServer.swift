@@ -17,8 +17,9 @@ public enum BenchServer {
         let paths: [String]
     }
 
+    /// `folders`: whether agents may open folders too, only if the user enabled it (see `Editor.open`).
     public static func make(
-        version: String, editor: Editor, notifier: Notifier, formatter: SwiftFormatter
+        version: String, editor: Editor, notifier: Notifier, formatter: SwiftFormatter, folders: Bool = false
     ) async -> Server {
         let server = Server(name: "loeti-bench", version: version)
 
@@ -26,14 +27,20 @@ public enum BenchServer {
             Tool(
                 name: "open_in_editor",
                 description: """
-                    Opens an existing file (not a folder) of the current project in the user's editor (Zed) on their Mac. \
+                    Opens an existing \(folders ? "file or folder" : "file (not a folder)") of the current project in the \
+                    user's editor (Zed) on their Mac. \
                     Use it when the user asks to see code, not on your own for every changed file.
                     """,
                 inputSchema: [
                     "type": "object",
                     "properties": [
-                        "path": ["type": "string", "description": "Absolute, or relative to the project folder"],
-                        "line": ["type": "integer", "minimum": 1, "description": "Line to jump to"],
+                        "path": [
+                            "type": "string",
+                            "description": folders
+                                ? "Absolute, or relative to the project folder; \".\" is the whole project"
+                                : "Absolute, or relative to the project folder",
+                        ],
+                        "line": ["type": "integer", "minimum": 1, "description": "Line to jump to, only for files"],
                     ],
                     "required": ["path"],
                 ],
@@ -41,7 +48,7 @@ public enum BenchServer {
             ),
             arguments: OpenArguments.self
         ) { arguments, _ in
-            try editor.open(arguments.path, line: arguments.line)
+            try editor.open(arguments.path, line: arguments.line, allowFolder: folders)
             return .text("Opened in the editor.")
         }
 

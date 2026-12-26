@@ -205,6 +205,30 @@ struct BenchServerTests {
         await server.stop()
     }
 
+    @Test("opens folders only when enabled, and only inside the project", arguments: [false, true])
+    func folders(enabled: Bool) async throws {
+        let tree = try Tree()
+        let launcher = FakeLauncher()
+        let server = await BenchServer.make(
+            version: "test",
+            editor: Editor(boundary: tree.boundary, launcher: launcher),
+            notifier: Notifier(projectName: "demo", launcher: launcher),
+            formatter: SwiftFormatter(boundary: tree.boundary, launcher: launcher),
+            folders: enabled
+        )
+        let (clientTransport, serverTransport) = InMemoryTransport.makePair()
+        try await server.start(transport: serverTransport)
+        let client = Client(name: "test", version: "1")
+        try await client.connect(transport: clientTransport)
+
+        #expect(try await client.callTool(name: "open_in_editor", arguments: ["path": "."]).isError == !enabled)
+        #expect(try await client.callTool(name: "open_in_editor", arguments: ["path": ".."]).isError)
+        #expect(launcher.calls == (enabled ? [["zed", tree.boundary.root]] : []))
+
+        await client.disconnect()
+        await server.stop()
+    }
+
     @Test("the Tuist server offers only Tuist, with fixed arguments")
     func tuist() async throws {
         let launcher = FakeLauncher(output: "Project generated.\n")
