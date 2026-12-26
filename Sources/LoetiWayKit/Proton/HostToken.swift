@@ -44,17 +44,23 @@ public enum HostToken {
             }
             throw LWError("\(file.path) ist kein host-token von lw → lw host --set-token")
         }
-        guard let sealed = Data(base64Encoded: text.dropFirst(header.count + 1).trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        guard
+            let sealed = Data(
+                base64Encoded: text.dropFirst(header.count + 1).trimmingCharacters(in: .whitespacesAndNewlines))
+        else {
             throw LWError("\(file.path) ist beschädigt → lw host --set-token")
         }
         let token = String(decoding: try sealer.open(sealed, reason: reason), as: UTF8.self)
-        guard token.hasPrefix("pst_") else { throw LWError("\(file.path) enthält keinen Proton-Agent-Token → lw host --set-token") }
+        guard token.hasPrefix("pst_") else {
+            throw LWError("\(file.path) enthält keinen Proton-Agent-Token → lw host --set-token")
+        }
         return token
     }
 
     /// A token written by an older lw, for converting it.
     public static func readPlaintext(_ file: URL) throws -> String {
-        let token = PassCLI.stripPrefix(String(decoding: try SecretFile.read(file, missing: missing(file)), as: UTF8.self))
+        let token = PassCLI.stripPrefix(
+            String(decoding: try SecretFile.read(file, missing: missing(file)), as: UTF8.self))
         guard token.hasPrefix("pst_") else { throw LWError("\(file.path) ist kein unverschlüsselter host-token") }
         return token
     }

@@ -45,7 +45,7 @@ public struct SessionStore {
     /// token can't make lw read with someone else's rights.
     public func agent(_ name: String, expected: String, token: () throws -> String) throws -> PassCLI {
         let pass = pass(name)
-        if case let .token(agent) = try pass.session() {
+        if case .token(let agent) = try pass.session() {
             try Self.check(agent, expected: expected)
             return pass
         }
@@ -64,7 +64,7 @@ public struct SessionStore {
             try reset(name)
             try pass.login(token: token)
         }
-        guard case let .token(agent) = try pass.session() else {
+        guard case .token(let agent) = try pass.session() else {
             throw LWError("Nach dem Anmelden mit dem Agent-Token meldet pass-cli keine Agent-Sitzung.")
         }
         do {
@@ -82,7 +82,9 @@ public struct SessionStore {
             throw LWError("pass-cli info nennt den angemeldeten Agent nicht, erwartet '\(expected)'; nichts gelesen.")
         }
         guard agent == expected else {
-            throw LWError("Angemeldet ist Agent '\(agent)', erwartet '\(expected)'. Der Token gehört zu einem anderen Agent; nichts gelesen.")
+            throw LWError(
+                "Angemeldet ist Agent '\(agent)', erwartet '\(expected)'. Der Token gehört zu einem anderen Agent; nichts gelesen."
+            )
         }
     }
 
@@ -93,7 +95,8 @@ public struct SessionStore {
             try? pass(name).logout(force: true)
             try FileManager.default.removeItem(at: directory)
         }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
 
     /// Logs the user's account in through the browser, runs `body`, then logs out and deletes
@@ -122,7 +125,9 @@ public struct SessionStore {
     }
 
     /// Logs the host agent in with `token`, runs `body` and logs it out again, also on failure.
-    public func withHost<T>(expected: String, token: @escaping () throws -> String, _ body: (PassCLI) throws -> T) throws -> T {
+    public func withHost<T>(expected: String, token: @escaping () throws -> String, _ body: (PassCLI) throws -> T)
+        throws -> T
+    {
         let host = HostLogin(sessions: self, expected: expected, token: token)
         defer { host.end() }
         return try host.read(body)
@@ -133,7 +138,8 @@ public struct SessionStore {
     public func removeStaleHosts(now: Date = Date(), maxAge: TimeInterval = 600) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? []
         for name in names where name == Self.host || name.hasPrefix(Self.host + "-") {
-            let modified = (try? FileManager.default.attributesOfItem(atPath: directory(name).path)[.modificationDate]) as? Date
+            let modified =
+                (try? FileManager.default.attributesOfItem(atPath: directory(name).path)[.modificationDate]) as? Date
             if name == Self.host || modified.map({ now.timeIntervalSince($0) > maxAge }) ?? true {
                 end(name)
             }

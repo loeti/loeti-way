@@ -7,17 +7,17 @@ struct StatusCommand: AsyncParsableCommand {
         commandName: "status",
         abstract: "Zeigen, was Aufmerksamkeit braucht: Tokens, env, .envrc, Repos ohne passenden Token.",
         discussion: """
-        Ohne Konto: host-token; mit dem Agent jedes Kunden seine
-        Tokens und env-Einträge, beim GitHub-Token Ablauf und welche Repos er abdeckt; .envrc,
-        jedes git-Repo bis 2 Ebenen unter einem Kunden und Repos ohne Kunde.
-        Ablaufdaten der Proton-Agents stammen dann von der letzten Prüfung mit dem Konto.
+            Ohne Konto: host-token; mit dem Agent jedes Kunden seine
+            Tokens und env-Einträge, beim GitHub-Token Ablauf und welche Repos er abdeckt; .envrc,
+            jedes git-Repo bis 2 Ebenen unter einem Kunden und Repos ohne Kunde.
+            Ablaufdaten der Proton-Agents stammen dann von der letzten Prüfung mit dem Konto.
 
-        Touch ID nur, wenn sich ein Kunden-Agent neu anmelden muss.
+            Touch ID nur, wenn sich ein Kunden-Agent neu anmelden muss.
 
-        Mit --konto zusätzlich die Rechte aller Agents, die Agent-Tokens im Token-Vault und
-        frische Ablaufdaten.
-        Endet mit Status 1, wenn etwas zu tun ist (!).
-        """
+            Mit --konto zusätzlich die Rechte aller Agents, die Agent-Tokens im Token-Vault und
+            frische Ablaufdaten.
+            Endet mit Status 1, wenn etwas zu tun ist (!).
+            """
     )
 
     @OptionGroup var options: CommonOptions
@@ -56,7 +56,9 @@ struct StatusCommand: AsyncParsableCommand {
             defaultSession: try? context.sessions.defaultSession().session(),
             checker: offline ? nil : LiveGitHubChecker(),
             agentLogin: { config in
-                try context.sessions.customerAgent(config, tokenVault: global.tokenVault, reason: "lw status") { try host.read($0) }
+                try context.sessions.customerAgent(config, tokenVault: global.tokenVault, reason: "lw status") {
+                    try host.read($0)
+                }
             },
             now: Date()
         )
@@ -81,7 +83,10 @@ struct StatusCommand: AsyncParsableCommand {
             sections.append(orphans)
         }
         if customers.isEmpty && failures.isEmpty {
-            sections.append(StatusSection(title: "Keine Kunden unter \(global.root.path)", lines: [.info("Einen Kundenordner mit `lw init` einrichten")]))
+            sections.append(
+                StatusSection(
+                    title: "Keine Kunden unter \(global.root.path)",
+                    lines: [.info("Einen Kundenordner mit `lw init` einrichten")]))
         }
         print(sections.map { $0.render() }.joined(separator: "\n\n"))
         if sections.contains(where: \.needsAttention) {

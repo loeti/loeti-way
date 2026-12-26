@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import LoetiWayKit
 
 @Suite("pass-cli wrapper")
@@ -7,36 +8,42 @@ struct PassCLITests {
     @Test("agent list: pat_id, name, expire_time (may be null)")
     func listAgents() throws {
         let runner = FakeRunner()
-        runner.on(["agent", "list"], stdout: """
-        [
-          {"pat_id": "pat_1", "name": "agent-kundea", "expire_time": 1800000000},
-          {"pat_id": "pat_2", "name": "other", "expire_time": null}
-        ]
-        """)
+        runner.on(
+            ["agent", "list"],
+            stdout: """
+                [
+                  {"pat_id": "pat_1", "name": "agent-kundea", "expire_time": 1800000000},
+                  {"pat_id": "pat_2", "name": "other", "expire_time": null}
+                ]
+                """)
         let agents = try PassCLI(runner: runner).listAgents()
-        #expect(agents == [
-            ProtonAgent(id: "pat_1", name: "agent-kundea", expires: Date(timeIntervalSince1970: 1_800_000_000)),
-            ProtonAgent(id: "pat_2", name: "other", expires: nil),
-        ])
+        #expect(
+            agents == [
+                ProtonAgent(id: "pat_1", name: "agent-kundea", expires: Date(timeIntervalSince1970: 1_800_000_000)),
+                ProtonAgent(id: "pat_2", name: "other", expires: nil),
+            ])
         #expect(runner.calls.first?.arguments == ["agent", "list", "--output", "json"])
     }
 
     @Test("list-access: tagged by type, roles as string or custom object")
     func listAccess() throws {
         let runner = FakeRunner()
-        runner.on(["pat", "access", "list-access"], stdout: """
-        [
-          {"type": "vault", "share_id": "s1", "role": "Viewer", "vault_name": "agent-kundea"},
-          {"type": "item", "share_id": "s2", "role": "Editor", "expire_time": 1, "item_title": "DB", "item_id": "i1"},
-          {"type": "vault", "share_id": "s3", "role": {"Custom": {"name": "x", "permission": 7}}, "vault_name": "Odd"}
-        ]
-        """)
+        runner.on(
+            ["pat", "access", "list-access"],
+            stdout: """
+                [
+                  {"type": "vault", "share_id": "s1", "role": "Viewer", "vault_name": "agent-kundea"},
+                  {"type": "item", "share_id": "s2", "role": "Editor", "expire_time": 1, "item_title": "DB", "item_id": "i1"},
+                  {"type": "vault", "share_id": "s3", "role": {"Custom": {"name": "x", "permission": 7}}, "vault_name": "Odd"}
+                ]
+                """)
         let grants = try PassCLI(runner: runner).listAccess(agentID: "pat_1")
-        #expect(grants == [
-            AccessGrant(target: .vault, shareID: "s1", name: "agent-kundea", role: "viewer"),
-            AccessGrant(target: .item, shareID: "s2", name: "DB", role: "editor"),
-            AccessGrant(target: .vault, shareID: "s3", name: "Odd", role: "custom"),
-        ])
+        #expect(
+            grants == [
+                AccessGrant(target: .vault, shareID: "s1", name: "agent-kundea", role: "viewer"),
+                AccessGrant(target: .item, shareID: "s2", name: "DB", role: "editor"),
+                AccessGrant(target: .vault, shareID: "s3", name: "Odd", role: "custom"),
+            ])
         #expect(runner.calls.first?.arguments.contains("pat_1") == true)
     }
 
@@ -49,10 +56,11 @@ struct PassCLITests {
         let pass = PassCLI(runner: runner)
         #expect(try pass.createAgent(name: "agent-kundea", lifetime: .threeMonths) == "pst_abc::KEY")
         #expect(try pass.renewAgent(name: "agent-kundea", lifetime: .oneYear) == "pst_abc::KEY")
-        #expect(runner.calls.map(\.arguments) == [
-            ["agent", "create", "agent-kundea", "--expiration", "3m"],
-            ["agent", "renew", "agent-kundea", "--expiration", "1y", "--output", "json"],
-        ])
+        #expect(
+            runner.calls.map(\.arguments) == [
+                ["agent", "create", "agent-kundea", "--expiration", "3m"],
+                ["agent", "renew", "agent-kundea", "--expiration", "1y", "--output", "json"],
+            ])
     }
 
     @Test("errors carry pass-cli's message; 127 means not installed")
@@ -89,7 +97,10 @@ struct PassCLITests {
         let login = try #require(runner.calls.first)
         #expect(login.arguments == ["login"])
         #expect(login.environment["PROTON_PASS_PERSONAL_ACCESS_TOKEN"] == "pst_abc::key")
-        #expect(runner.calls.allSatisfy { $0.sessionDirectory == "/s/host" && $0.environment["PROTON_PASS_AGENT_REASON"] == "test" })
+        #expect(
+            runner.calls.allSatisfy {
+                $0.sessionDirectory == "/s/host" && $0.environment["PROTON_PASS_AGENT_REASON"] == "test"
+            })
         #expect(!runner.calls.flatMap(\.arguments).contains { $0.contains("pst_") })
         // Only the login sees the token.
         #expect(runner.calls.dropFirst().allSatisfy { $0.environment["PROTON_PASS_PERSONAL_ACCESS_TOKEN"] == nil })
@@ -102,14 +113,16 @@ struct PassCLITests {
     func loginFailureMessage() throws {
         let runner = FakeRunner()
         let pass = PassCLI(runner: runner, sessionDirectory: URL(fileURLWithPath: "/s/agent-x"))
-        runner.on(["login"], status: 1, stderr: """
-            Error: Error in personal access token login flow
+        runner.on(
+            ["login"], status: 1,
+            stderr: """
+                Error: Error in personal access token login flow
 
-            Caused by:
-                0: Invalid token pst_abcdefgh123::secretkey99
-                1: key secretkey99 rejected
-                2: Unauthorized
-            """)
+                Caused by:
+                    0: Invalid token pst_abcdefgh123::secretkey99
+                    1: key secretkey99 rejected
+                    2: Unauthorized
+                """)
         do {
             try pass.login(token: "pst_abcdefgh123::secretkey99")
             Issue.record("login should fail")
@@ -183,13 +196,15 @@ struct PassCLITests {
     @Test("item list skips nothing but marks trashed items")
     func listItems() throws {
         let runner = FakeRunner()
-        runner.on(["item", "list"], stdout: """
-        {"items": [
-          {"id": "i1", "share_id": "s", "vault_id": "v", "state": "Active", "title": "KundeA Proton Agent", "item_type": "note"},
-          {"id": "i2", "share_id": "s", "vault_id": "v", "state": "Trashed", "title": "Old", "item_type": "note"},
-          {"id": "i3", "share_id": "s", "vault_id": "v", "state": {"weird": 1}, "title": "Unknown state", "item_type": "note"}
-        ], "folders": []}
-        """)
+        runner.on(
+            ["item", "list"],
+            stdout: """
+                {"items": [
+                  {"id": "i1", "share_id": "s", "vault_id": "v", "state": "Active", "title": "KundeA Proton Agent", "item_type": "note"},
+                  {"id": "i2", "share_id": "s", "vault_id": "v", "state": "Trashed", "title": "Old", "item_type": "note"},
+                  {"id": "i3", "share_id": "s", "vault_id": "v", "state": {"weird": 1}, "title": "Unknown state", "item_type": "note"}
+                ], "folders": []}
+                """)
         let items = try PassCLI(runner: runner).listItems(vault: "lw-tokens")
         #expect(items.map(\.isActive) == [true, false, true])
     }

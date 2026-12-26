@@ -6,7 +6,8 @@ struct RenewCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "renew",
         abstract: "Den Token des Proton-Agents erneuern und im Token-Vault ablegen.",
-        discussion: "Der alte Token wird sofort ungültig. Die Vault-Rechte bleiben erhalten. Den Host-Agent erneuert `lw host --renew`."
+        discussion:
+            "Der alte Token wird sofort ungültig. Die Vault-Rechte bleiben erhalten. Den Host-Agent erneuert `lw host --renew`."
     )
 
     @OptionGroup var options: CommonOptions
@@ -43,7 +44,9 @@ struct RenewCommand: AsyncParsableCommand {
             // The stored login of this agent used the old token.
             try? context.sessions.reset(SessionStore.agent(customer: config.customer))
             let renewed = try? pass.listAgents().first { $0.name == agent.name }
-            print("✓ Erneuert, \(Format.expiry(renewed?.expires, now: Date())). Abgelegt in '\(context.global.tokenVault)' / '\(config.protonTokenItem)'.")
+            print(
+                "✓ Erneuert, \(Format.expiry(renewed?.expires, now: Date())). Abgelegt in '\(context.global.tokenVault)' / '\(config.protonTokenItem)'."
+            )
             print("\n\(Scaffold.restartHint)")
         }
     }

@@ -28,7 +28,8 @@ public enum CustomerLocator {
         var resolved: [(file: URL, project: LoadedProject)] = []
         for projectFile in findProjects(below: customer.directory, maxDepth: projectDepth) {
             do {
-                let project = try ProjectConfig.resolve(try read(projectFile), folder: projectFile.deletingLastPathComponent(), customer: config)
+                let project = try ProjectConfig.resolve(
+                    try read(projectFile), folder: projectFile.deletingLastPathComponent(), customer: config)
                 resolved.append((projectFile, project))
             } catch {
                 customer.projectFailures.append(Failure(file: projectFile, message: "\(projectFile.path): \(error)"))
@@ -40,7 +41,8 @@ public enum CustomerLocator {
         for entry in resolved { if let vault = entry.project.vault { counts[vault, default: 0] += 1 } }
         for entry in resolved {
             if let vault = entry.project.vault, counts[vault, default: 0] > 1 {
-                let message = "Vault '\(vault)' gehört zu mehreren Projekten (die Ordnernamen ergeben denselben Vault-Namen); Ordner umbenennen"
+                let message =
+                    "Vault '\(vault)' gehört zu mehreren Projekten (die Ordnernamen ergeben denselben Vault-Namen); Ordner umbenennen"
                 customer.projectFailures.append(Failure(file: entry.file, message: "\(entry.file.path): \(message)"))
             } else {
                 customer.projects.append(entry.project)
@@ -77,9 +79,11 @@ public enum CustomerLocator {
 
     static func subdirectories(of directory: URL) -> [URL] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
-        ) else { return [] }
+        guard
+            let entries = try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
+            )
+        else { return [] }
         return entries.sorted { $0.lastPathComponent < $1.lastPathComponent }.filter { entry in
             guard !skippedNames.contains(entry.lastPathComponent) else { return false }
             let values = try? entry.resourceValues(forKeys: Set(keys))
@@ -131,7 +135,9 @@ public enum CustomerLocator {
     public static func resolve(name: String?, cwd: URL, root: URL) throws -> LoadedCustomer {
         guard let name else {
             guard let file = nearest(from: cwd) else {
-                throw LWError("Keine \(CustomerConfig.fileName) in \(cwd.path) oder darüber. Kunden angeben oder `lw init` ausführen.")
+                throw LWError(
+                    "Keine \(CustomerConfig.fileName) in \(cwd.path) oder darüber. Kunden angeben oder `lw init` ausführen."
+                )
             }
             return try load(file: file)
         }
@@ -151,6 +157,8 @@ public enum CustomerLocator {
         if let failure = broken.first {
             throw LWError(failure.message)
         }
-        throw LWError("Kein Kunde '\(name)' unter \(root.path) gefunden (gesucht: \(CustomerConfig.fileName), bis 3 Ebenen tief).")
+        throw LWError(
+            "Kein Kunde '\(name)' unter \(root.path) gefunden (gesucht: \(CustomerConfig.fileName), bis 3 Ebenen tief)."
+        )
     }
 }

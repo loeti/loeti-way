@@ -17,7 +17,8 @@ public struct TokenStore {
         do {
             return try pass.listItems(vault: vault).filter(\.isActive)
         } catch {
-            throw LWError("\(error)\nGibt es den Vault '\(vault)'? Anlegen mit: pass-cli vault create --name \"\(vault)\"")
+            throw LWError(
+                "\(error)\nGibt es den Vault '\(vault)'? Anlegen mit: pass-cli vault create --name \"\(vault)\"")
         }
     }
 

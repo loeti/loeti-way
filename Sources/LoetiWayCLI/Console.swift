@@ -39,9 +39,9 @@ enum Console {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         #if os(macOS)
-        process.arguments = ["open", url.absoluteString]
+            process.arguments = ["open", url.absoluteString]
         #else
-        process.arguments = ["xdg-open", url.absoluteString]
+            process.arguments = ["xdg-open", url.absoluteString]
         #endif
         do {
             try process.run()

@@ -31,13 +31,15 @@ public enum VaultNaming {
     /// Problem with a vault in `proton.vaults`, nil if it may be granted.
     static func problem(agentVault name: String) -> String? {
         if isAgentVault(name) { return nil }
-        return "Vault '\(name)' kann keinem Agent freigegeben werden: Vaults für Agents heissen \(agentPrefix)<name>, z.B. \(agentPrefix)\(suggestion(for: name))"
+        return
+            "Vault '\(name)' kann keinem Agent freigegeben werden: Vaults für Agents heissen \(agentPrefix)<name>, z.B. \(agentPrefix)\(suggestion(for: name))"
     }
 
     /// Problem with the configured token vault, nil if it is fine.
     public static func problem(tokenVault name: String) -> String? {
         if isLWVault(name) { return nil }
-        return "Token-Vault '\(name)' muss \(lwPrefix)<name> heissen, z.B. \(lwPrefix)tokens. Vaults ohne \(lwPrefix) sind für Agents oder privat."
+        return
+            "Token-Vault '\(name)' muss \(lwPrefix)<name> heissen, z.B. \(lwPrefix)tokens. Vaults ohne \(lwPrefix) sind für Agents oder privat."
     }
 
     private static func hasPrefix(_ prefix: String, _ name: String) -> Bool {

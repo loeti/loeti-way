@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import LoetiWayKit
 
 @Suite("Customer locator")
@@ -11,9 +12,13 @@ struct LocatorTests {
         let name = CustomerConfig.fileName
         try Fixtures.write(Fixtures.kundeA, to: root.appendingPathComponent("customers/KundeA/\(name)"))
         try Fixtures.write("customer: [", to: root.appendingPathComponent("customers/KundeB/\(name)"))
-        try Fixtures.write("customer: loeti\nproton:\n  vaults: [{name: loeti}]\n", to: root.appendingPathComponent("loeti/\(name)"))
-        try Fixtures.write("customer: Nested\nproton:\n  vaults: [{name: N}]\n", to: root.appendingPathComponent("customers/KundeA/repo/\(name)"))
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("customers/KundeA/repo/src"), withIntermediateDirectories: true)
+        try Fixtures.write(
+            "customer: loeti\nproton:\n  vaults: [{name: loeti}]\n", to: root.appendingPathComponent("loeti/\(name)"))
+        try Fixtures.write(
+            "customer: Nested\nproton:\n  vaults: [{name: N}]\n",
+            to: root.appendingPathComponent("customers/KundeA/repo/\(name)"))
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("customers/KundeA/repo/src"), withIntermediateDirectories: true)
         return root
     }
 

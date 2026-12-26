@@ -8,8 +8,11 @@ public struct PassReference: Equatable, Sendable {
 
     public init?(_ text: String) {
         guard text.hasPrefix("pass://") else { return nil }
-        let parts = text.dropFirst("pass://".count).split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 3, parts.allSatisfy({ !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
+        let parts = text.dropFirst("pass://".count).split(separator: "/", omittingEmptySubsequences: false).map(
+            String.init)
+        guard parts.count == 3, parts.allSatisfy({ !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
+            return nil
+        }
         (vault, item, field) = (parts[0], parts[1], parts[2])
     }
 
@@ -33,7 +36,8 @@ public enum EnvNaming {
     static let reservedPrefixes = ["DYLD_", "LD_", "PROTON_PASS_", "DIRENV_", "LW_", "GIT_", "ASYLUM_"]
 
     public static func problem(variable name: String) -> String? {
-        let valid = name.first.map { $0 == "_" || ("A"..."Z").contains($0) } == true
+        let valid =
+            name.first.map { $0 == "_" || ("A"..."Z").contains($0) } == true
             && name.allSatisfy { $0 == "_" || ("A"..."Z").contains($0) || ("0"..."9").contains($0) }
         guard valid else { return "Variablennamen bestehen aus A-Z, 0-9 und _ und beginnen nicht mit einer Ziffer" }
         if reserved.contains(name) || reservedPrefixes.contains(where: name.hasPrefix) {
@@ -70,7 +74,7 @@ public struct EnvExport: Equatable, Sendable {
     public var shell: String {
         variables.map { variable in
             switch variable.value {
-            case let .set(value): "export \(variable.name)=\(Self.singleQuoted(value))"
+            case .set(let value): "export \(variable.name)=\(Self.singleQuoted(value))"
             case .unset: "unset \(variable.name)"
             }
         }.joined(separator: "\n") + (variables.isEmpty ? "" : "\n")
@@ -80,7 +84,7 @@ public struct EnvExport: Equatable, Sendable {
     public var summary: String {
         variables.map { variable in
             switch variable.value {
-            case let .set(value): "export \(variable.name)=…  (gesetzt, \(value.count) Zeichen)"
+            case .set(let value): "export \(variable.name)=…  (gesetzt, \(value.count) Zeichen)"
             case .unset: "unset \(variable.name)"
             }
         }.joined(separator: "\n") + (variables.isEmpty ? "" : "\n")
@@ -94,8 +98,10 @@ public struct EnvExport: Equatable, Sendable {
     /// agent logs in just to read that agent's token and is logged out again. Only a customer
     /// config registered in `registry` is used, and a project config only if registered too:
     /// the YAML may have been written by an agent.
-    public static func build(directory: URL, global: GlobalConfig, registry: CustomerRegistry, sessions: SessionStore,
-                             hostToken: @escaping () throws -> String) -> EnvExport {
+    public static func build(
+        directory: URL, global: GlobalConfig, registry: CustomerRegistry, sessions: SessionStore,
+        hostToken: @escaping () throws -> String
+    ) -> EnvExport {
         var result = EnvExport()
         func unset(_ names: [String]) {
             for name in names where !result.variables.contains(where: { $0.name == name }) {
@@ -152,10 +158,14 @@ public struct EnvExport: Equatable, Sendable {
         for export in exports {
             let label = export.project.map { "\(config.customer) / \($0)" } ?? config.customer
             do {
-                let value = try agent.with(reason: "lw env: \(export.variable) für Asylum (\(label))").read(export.reference)
+                let value = try agent.with(reason: "lw env: \(export.variable) für Asylum (\(label))").read(
+                    export.reference)
                 result.variables.append((export.hostVariable, .set(value)))
             } catch {
-                let hint = export.token.map { " → \($0.command) oder von Hand als Notiz '\($0.itemTitle)' in '\($0.vault)' ablegen" } ?? ""
+                let hint =
+                    export.token.map {
+                        " → \($0.command) oder von Hand als Notiz '\($0.itemTitle)' in '\($0.vault)' ablegen"
+                    } ?? ""
                 result.warnings.append("\(export.variable): \(export.reference) nicht lesbar (\(error))\(hint)")
                 result.variables.append((export.hostVariable, .unset))
             }
@@ -175,13 +185,16 @@ extension SessionStore {
 
     /// The customer's agent, logged in with its token from the token vault if needed. `host`
     /// is only called for that login.
-    public func customerAgent(_ config: CustomerConfig, tokenVault: String, reason: String, host: HostReader) throws -> PassCLI {
+    public func customerAgent(_ config: CustomerConfig, tokenVault: String, reason: String, host: HostReader) throws
+        -> PassCLI
+    {
         do {
             return try agent(Self.agent(customer: config.customer), expected: config.agentName) {
                 do {
                     return try host { reader in
                         do {
-                            return try reader.with(reason: "\(reason): Agent-Token von \(config.customer)").readNote(vault: tokenVault, title: config.protonTokenItem)
+                            return try reader.with(reason: "\(reason): Agent-Token von \(config.customer)").readNote(
+                                vault: tokenVault, title: config.protonTokenItem)
                         } catch {
                             throw ReadFailure(underlying: error)
                         }

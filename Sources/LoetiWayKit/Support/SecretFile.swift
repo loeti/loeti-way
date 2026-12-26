@@ -5,7 +5,8 @@ import Foundation
 public enum SecretFile {
     public static func write(_ data: Data, to file: URL) throws {
         let directory = file.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let temporary = directory.appendingPathComponent(".\(file.lastPathComponent).\(UUID().uuidString)")
         // open() with 0600, so the content is never readable by others, not even briefly.
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
@@ -33,7 +34,8 @@ public enum SecretFile {
     public static func read(_ file: URL, missing: @autoclosure () -> String) throws -> Data {
         guard let mode = mode(file) else { throw LWError(missing()) }
         guard mode & 0o077 == 0 else {
-            throw LWError("\(file.path) ist für andere lesbar (\(String(mode, radix: 8))). Beheben: chmod 600 \(file.path)")
+            throw LWError(
+                "\(file.path) ist für andere lesbar (\(String(mode, radix: 8))). Beheben: chmod 600 \(file.path)")
         }
         do {
             return try Data(contentsOf: file)

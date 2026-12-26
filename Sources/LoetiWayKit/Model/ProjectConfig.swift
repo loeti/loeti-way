@@ -32,7 +32,9 @@ public enum ProjectConfig {
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             if container.contains(.github) {
-                throw LWError("'github' heisst jetzt 'tokens.github' und braucht 'vault: own': der Token liegt im Vault des Projekts als '\(TokenKind.github.itemTitle)'")
+                throw LWError(
+                    "'github' heisst jetzt 'tokens.github' und braucht 'vault: own': der Token liegt im Vault des Projekts als '\(TokenKind.github.itemTitle)'"
+                )
             }
             project = try container.decodeIfPresent(String.self, forKey: .project)
             vault = try container.decodeIfPresent(String.self, forKey: .vault)
@@ -58,7 +60,9 @@ public enum ProjectConfig {
         let name = folder.lastPathComponent
         var problems: [String] = []
         if let project = file.project, project != name {
-            problems.append("'project: \(project)' passt nicht zum Ordner '\(name)'. Der Projektname ist immer der Ordnername; 'project' weglassen")
+            problems.append(
+                "'project: \(project)' passt nicht zum Ordner '\(name)'. Der Projektname ist immer der Ordnername; 'project' weglassen"
+            )
         }
 
         var vault: String?
@@ -72,24 +76,33 @@ public enum ProjectConfig {
                 let derived = VaultNaming.projectVault(customer: customer.customer, project: name)
                 vault = derived
                 if !customer.grantedVaults.contains(derived) {
-                    problems.append("'vault: own' ist '\(derived)'; diesen Vault in 'proton.vaults' von \(customer.customer) (\(CustomerConfig.fileName)) freigeben")
+                    problems.append(
+                        "'vault: own' ist '\(derived)'; diesen Vault in 'proton.vaults' von \(customer.customer) (\(CustomerConfig.fileName)) freigeben"
+                    )
                 }
             }
         case let other?:
-            problems.append("'vault: \(other)': erlaubt ist nur 'vault: own' (\(VaultNaming.projectVault(customer: customer.customer, project: name)))")
+            problems.append(
+                "'vault: \(other)': erlaubt ist nur 'vault: own' (\(VaultNaming.projectVault(customer: customer.customer, project: name)))"
+            )
         }
 
         var tokens: [TokenTarget] = []
         if let section = file.tokens, !section.isEmpty {
             if let vault {
-                let resolved = section.resolve(customer: customer.customer, project: name, vault: vault, directory: folder, parent: customer.tokens)
+                let resolved = section.resolve(
+                    customer: customer.customer, project: name, vault: vault, directory: folder, parent: customer.tokens
+                )
                 tokens = resolved.targets
                 problems += resolved.problems
             } else if file.vault == nil {
-                problems.append("Eigene Tokens brauchen 'vault: own': sie liegen im Vault des Projekts (\(VaultNaming.projectVault(customer: customer.customer, project: name)))")
+                problems.append(
+                    "Eigene Tokens brauchen 'vault: own': sie liegen im Vault des Projekts (\(VaultNaming.projectVault(customer: customer.customer, project: name)))"
+                )
             }
         }
-        problems += Export.problems(Export.make(tokens: tokens, env: file.env, project: name), granted: customer.grantedVaults)
+        problems += Export.problems(
+            Export.make(tokens: tokens, env: file.env, project: name), granted: customer.grantedVaults)
         if !problems.isEmpty {
             throw LWError(problems.joined(separator: "\n"))
         }
@@ -106,7 +119,9 @@ public struct LoadedProject: Equatable, Sendable {
     public var tokens: [TokenTarget]
     public var env: [String: String]
 
-    public init(name: String, directory: URL, vault: String? = nil, tokens: [TokenTarget] = [], env: [String: String] = [:]) {
+    public init(
+        name: String, directory: URL, vault: String? = nil, tokens: [TokenTarget] = [], env: [String: String] = [:]
+    ) {
         self.name = name
         self.directory = directory
         self.vault = vault

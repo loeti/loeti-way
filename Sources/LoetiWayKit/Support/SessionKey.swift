@@ -21,7 +21,9 @@ public enum SessionKey {
         ]
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecSuccess, let data = item as? Data, let key = String(data: data, encoding: .utf8), !key.isEmpty {
+        if status == errSecSuccess, let data = item as? Data, let key = String(data: data, encoding: .utf8),
+            !key.isEmpty
+        {
             return key
         }
         guard status == errSecItemNotFound else {
@@ -41,7 +43,8 @@ public enum SessionKey {
         ]
         let added = SecItemAdd(add as CFDictionary, nil)
         guard added == errSecSuccess else {
-            throw LWError("Schlüssel für die pass-cli-Sitzungen lässt sich nicht ablegen (Schlüsselbund: \(message(added)))")
+            throw LWError(
+                "Schlüssel für die pass-cli-Sitzungen lässt sich nicht ablegen (Schlüsselbund: \(message(added)))")
         }
         return key
     }

@@ -7,9 +7,9 @@ struct ApplyCommand: AsyncParsableCommand {
         commandName: "apply",
         abstract: "Agent anlegen, falls er fehlt, und seine Vault-Rechte mit der Konfiguration abgleichen.",
         discussion: """
-        Zeigt zuerst, was sich ändert, und fragt dann nach. Vaults, die nicht in der Konfiguration stehen, werden entzogen.
-        Registriert dabei Kunde und Projekte (Agent, Vaults, was lw env liest); erst dann liest lw env etwas für sie.
-        """
+            Zeigt zuerst, was sich ändert, und fragt dann nach. Vaults, die nicht in der Konfiguration stehen, werden entzogen.
+            Registriert dabei Kunde und Projekte (Agent, Vaults, was lw env liest); erst dann liest lw env etwas für sie.
+            """
     )
 
     @OptionGroup var options: CommonOptions
@@ -66,7 +66,9 @@ struct ApplyCommand: AsyncParsableCommand {
 
         print("\(config.customer): Agent '\(config.agentName)'")
         if agent == nil {
-            print("  + Agent anlegen (Laufzeit \(config.proton.expiration.rawValue)), Token in '\(context.global.tokenVault)' / '\(config.protonTokenItem)' ablegen")
+            print(
+                "  + Agent anlegen (Laufzeit \(config.proton.expiration.rawValue)), Token in '\(context.global.tokenVault)' / '\(config.protonTokenItem)' ablegen"
+            )
         }
         plan.actions.forEach { print("  \($0)") }
         plan.notes.forEach { print("  ! \($0)") }
@@ -90,9 +92,9 @@ struct ApplyCommand: AsyncParsableCommand {
         }
         for action in plan.actions {
             switch action {
-            case let .grant(vault, role):
+            case .grant(let vault, let role):
                 try pass.grant(agent: config.agentName, vault: vault, role: role)
-            case let .revoke(_, shareID, _):
+            case .revoke(_, let shareID, _):
                 try pass.revoke(agent: config.agentName, shareID: shareID)
             }
             print("  ✓ \(action)")

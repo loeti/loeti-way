@@ -65,7 +65,9 @@ public struct PassCLI {
     /// any pass-cli process gets; lw only uses that to look at the default session.
     let encryptionKey: String?
 
-    public init(runner: any CommandRunner, sessionDirectory: URL? = nil, reason: String? = nil, encryptionKey: String? = nil) {
+    public init(
+        runner: any CommandRunner, sessionDirectory: URL? = nil, reason: String? = nil, encryptionKey: String? = nil
+    ) {
         self.runner = runner
         self.sessionDirectory = sessionDirectory
         self.reason = reason
@@ -102,11 +104,14 @@ public struct PassCLI {
     /// it in the process list.
     public func login(token: String) throws {
         let token = Self.stripPrefix(token)
-        let result = try runner.run(["login"], stdin: nil, environment: environment.merging([Self.tokenVariable: token]) { _, new in new })
+        let result = try runner.run(
+            ["login"], stdin: nil, environment: environment.merging([Self.tokenVariable: token]) { _, new in new })
         if result.status == 127 { throw Self.notFound }
         guard result.status == 0 else {
             let detail = Self.redacted(result.stderrString, token: token)
-            throw LWError("Anmelden mit dem Agent-Token ist fehlgeschlagen" + (detail.isEmpty ? "" : " (pass-cli: \(detail))") + ". Ist er abgelaufen oder erneuert worden?")
+            throw LWError(
+                "Anmelden mit dem Agent-Token ist fehlgeschlagen" + (detail.isEmpty ? "" : " (pass-cli: \(detail))")
+                    + ". Ist er abgelaufen oder erneuert worden?")
         }
     }
 
@@ -117,7 +122,8 @@ public struct PassCLI {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .map { line in
-                line.contains("pst_") || secretParts.contains(where: line.contains) || line.contains(tokenPrefix) ? "[geschwärzt]" : line
+                line.contains("pst_") || secretParts.contains(where: line.contains) || line.contains(tokenPrefix)
+                    ? "[geschwärzt]" : line
             }
             .joined(separator: " / ")
     }
@@ -141,17 +147,23 @@ public struct PassCLI {
             let name: String
             let expireTime: Int64?
             enum CodingKeys: String, CodingKey {
-                case patID = "pat_id", name, expireTime = "expire_time"
+                case patID = "pat_id"
+                case name
+                case expireTime = "expire_time"
             }
         }
         let dtos = try decode([DTO].self, from: call(["agent", "list", "--output", "json"]).stdout, what: "agent list")
         return dtos.map {
-            ProtonAgent(id: $0.patID, name: $0.name, expires: $0.expireTime.map { Date(timeIntervalSince1970: TimeInterval($0)) })
+            ProtonAgent(
+                id: $0.patID, name: $0.name,
+                expires: $0.expireTime.map { Date(timeIntervalSince1970: TimeInterval($0)) })
         }
     }
 
     public func listAccess(agentID: String) throws -> [AccessGrant] {
-        let result = try call(["pat", "access", "list-access", "--personal-access-token-id", agentID, "--output", "json"])
+        let result = try call([
+            "pat", "access", "list-access", "--personal-access-token-id", agentID, "--output", "json",
+        ])
         let dtos = try decode([AccessDTO].self, from: result.stdout, what: "pat access list-access")
         return dtos.compactMap { dto in
             guard let target = AccessGrant.Target(rawValue: dto.type.lowercased()) else { return nil }
@@ -191,7 +203,9 @@ public struct PassCLI {
         struct List: Decodable { let items: [ItemDTO] }
         let result = try call(["item", "list", "--vault-name", vault, "--output", "json"])
         return try decode(List.self, from: result.stdout, what: "item list").items.map {
-            VaultItem(id: $0.id, shareID: $0.shareID, title: $0.title, isActive: $0.state.map { $0.lowercased() != "trashed" } ?? true)
+            VaultItem(
+                id: $0.id, shareID: $0.shareID, title: $0.title,
+                isActive: $0.state.map { $0.lowercased() != "trashed" } ?? true)
         }
     }
 
@@ -224,7 +238,8 @@ public struct PassCLI {
 
     // MARK: Helpers
 
-    static let notFound = LWError("pass-cli nicht gefunden. Installieren (https://protonpass.github.io/pass-cli/) oder LW_PASS_CLI setzen.")
+    static let notFound = LWError(
+        "pass-cli nicht gefunden. Installieren (https://protonpass.github.io/pass-cli/) oder LW_PASS_CLI setzen.")
 
     @discardableResult
     func call(_ arguments: [String], stdin: Data? = nil) throws -> CommandResult {

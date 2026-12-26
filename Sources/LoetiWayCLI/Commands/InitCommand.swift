@@ -7,11 +7,11 @@ struct InitCommand: AsyncParsableCommand {
         commandName: "init",
         abstract: "Einen Kunden- oder Projektordner einrichten: Konfiguration und .envrc anlegen.",
         discussion: """
-        Bestehende Dateien bleiben unverändert. Ändert nichts in Proton Pass.
-        Mit --project bekommt ein Projektordner unter einem Kunden einen eigenen Vault und, wenn ein
-        GitHub-Owner bekannt ist, einen eigenen GitHub-Token (.loeti-way-project.yaml). Ist der
-        Ordner ein git-Repo, kommen die Dateien in .git/info/exclude.
-        """
+            Bestehende Dateien bleiben unverändert. Ändert nichts in Proton Pass.
+            Mit --project bekommt ein Projektordner unter einem Kunden einen eigenen Vault und, wenn ein
+            GitHub-Owner bekannt ist, einen eigenen GitHub-Token (.loeti-way-project.yaml). Ist der
+            Ordner ein git-Repo, kommen die Dateien in .git/info/exclude.
+            """
     )
 
     @OptionGroup var options: CommonOptions
@@ -25,7 +25,11 @@ struct InitCommand: AsyncParsableCommand {
     @Option(help: "Kundenname (Standard: Name des Ordners). Nicht mit --project: Projekte heissen wie ihr Ordner.")
     var customer: String?
 
-    @Option(name: .customLong("github-owner"), help: "GitHub-Organisation oder -Benutzer. Ohne Angabe (und beim Projekt ohne GitHub-Token des Kunden) bleibt tokens.github auskommentiert.")
+    @Option(
+        name: .customLong("github-owner"),
+        help:
+            "GitHub-Organisation oder -Benutzer. Ohne Angabe (und beim Projekt ohne GitHub-Token des Kunden) bleibt tokens.github auskommentiert."
+    )
     var githubOwner: String?
 
     @Flag(name: .customLong("no-envrc"), help: "Keine .envrc anlegen.")
@@ -68,25 +72,28 @@ struct InitCommand: AsyncParsableCommand {
         }
 
         let name = loaded.config.customer
-        print("""
+        print(
+            """
 
-        Nächste Schritte:
-          1. Vaults, Rollen, tokens und env in \(CustomerConfig.fileName) prüfen
-          2. Vault \(loaded.config.vault) anlegen, falls es ihn nicht gibt: pass-cli vault create --name \(loaded.config.vault)
-          3. lw apply \(name)              Agent anlegen, Vaults freigeben, registrieren
-          4. lw token github \(name)       GitHub-Token anlegen und ablegen (oder von Hand: Notiz '\(TokenKind.github.itemTitle)' in \(loaded.config.vault))
-          5. direnv allow \(folder.path)
+            Nächste Schritte:
+              1. Vaults, Rollen, tokens und env in \(CustomerConfig.fileName) prüfen
+              2. Vault \(loaded.config.vault) anlegen, falls es ihn nicht gibt: pass-cli vault create --name \(loaded.config.vault)
+              3. lw apply \(name)              Agent anlegen, Vaults freigeben, registrieren
+              4. lw token github \(name)       GitHub-Token anlegen und ablegen (oder von Hand: Notiz '\(TokenKind.github.itemTitle)' in \(loaded.config.vault))
+              5. direnv allow \(folder.path)
 
-        Einmalig für alle Kunden: lw host --setup (Host-Agent, liest die Agent-Tokens für lw env), und
+            Einmalig für alle Kunden: lw host --setup (Host-Agent, liest die Agent-Tokens für lw env), und
 
-        \(Scaffold.asylumConfigSnippet(variables: loaded.variables))
-        """)
+            \(Scaffold.asylumConfigSnippet(variables: loaded.variables))
+            """)
     }
 
     private func initProject(folder: URL, context: AppContext) throws {
         let fileManager = FileManager.default
         guard let customerFile = CustomerLocator.nearest(from: folder.deletingLastPathComponent()) else {
-            throw LWError("Über \(folder.path) gibt es keine \(CustomerConfig.fileName). Zuerst den Kundenordner mit `lw init` einrichten.")
+            throw LWError(
+                "Über \(folder.path) gibt es keine \(CustomerConfig.fileName). Zuerst den Kundenordner mit `lw init` einrichten."
+            )
         }
         var loaded = try CustomerLocator.load(file: customerFile)
         if customer != nil {
@@ -105,7 +112,9 @@ struct InitCommand: AsyncParsableCommand {
             loaded = try CustomerLocator.load(file: customerFile)
         }
         let failure = loaded.projectFailures.first { $0.file.standardizedFileURL == configFile.standardizedFileURL }
-        let found = loaded.project(containing: folder).map { $0.directory.standardizedFileURL == folder.standardizedFileURL } ?? false
+        let found =
+            loaded.project(containing: folder).map { $0.directory.standardizedFileURL == folder.standardizedFileURL }
+            ?? false
         if failure == nil && !found {
             throw LWError("\(configFile.path) liegt zu tief unter \(loaded.directory.path) (höchstens 2 Ebenen)")
         }
@@ -126,16 +135,17 @@ struct InitCommand: AsyncParsableCommand {
             print("+ .git/info/exclude: \(excluded.joined(separator: ", "))")
         }
 
-        print("""
+        print(
+            """
 
-        Nächste Schritte:
-          1. tokens und env in \(ProjectConfig.fileName) prüfen
-          2. In \(loaded.file.path) unter proton.vaults eintragen: - name: \(vault)
-          3. Vault anlegen, falls es ihn nicht gibt: pass-cli vault create --name \(vault)
-          4. lw apply \(loaded.config.customer)                          freigeben und Projekt registrieren
-          5. lw token github \(loaded.config.customer) --project \(name)   GitHub-Token anlegen und ablegen
-          6. direnv allow \(folder.path)
-        """)
+            Nächste Schritte:
+              1. tokens und env in \(ProjectConfig.fileName) prüfen
+              2. In \(loaded.file.path) unter proton.vaults eintragen: - name: \(vault)
+              3. Vault anlegen, falls es ihn nicht gibt: pass-cli vault create --name \(vault)
+              4. lw apply \(loaded.config.customer)                          freigeben und Projekt registrieren
+              5. lw token github \(loaded.config.customer) --project \(name)   GitHub-Token anlegen und ablegen
+              6. direnv allow \(folder.path)
+            """)
         if let failure {
             // Expected until the vault is granted; anything else is worth knowing now.
             print("\nNoch offen:\n\(failure.message)")

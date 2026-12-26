@@ -1,4 +1,5 @@
 import Testing
+
 @testable import LoetiWayKit
 
 @Suite("Access plan")
@@ -8,7 +9,10 @@ struct AccessPlanTests {
     @Test("a new agent gets every vault")
     func newAgent() {
         let plan = AccessPlan.make(desired: desired, actual: [])
-        #expect(plan.actions == [.grant(vault: "agent-kundea", role: .viewer), .grant(vault: "agent-kundea-infra", role: .editor)])
+        #expect(
+            plan.actions == [
+                .grant(vault: "agent-kundea", role: .viewer), .grant(vault: "agent-kundea-infra", role: .editor),
+            ])
     }
 
     @Test("matching grants need nothing")
@@ -28,11 +32,12 @@ struct AccessPlanTests {
             AccessGrant(target: .vault, shareID: "s3", name: "agent-kundeb", role: "viewer"),
         ]
         let plan = AccessPlan.make(desired: desired, actual: actual)
-        #expect(plan.actions == [
-            .revoke(vault: "agent-kundea-infra", shareID: "s2", role: "viewer"),
-            .grant(vault: "agent-kundea-infra", role: .editor),
-            .revoke(vault: "agent-kundeb", shareID: "s3", role: "viewer"),
-        ])
+        #expect(
+            plan.actions == [
+                .revoke(vault: "agent-kundea-infra", shareID: "s2", role: "viewer"),
+                .grant(vault: "agent-kundea-infra", role: .editor),
+                .revoke(vault: "agent-kundeb", shareID: "s3", role: "viewer"),
+            ])
     }
 
     @Test("item and folder grants are reported, not touched")

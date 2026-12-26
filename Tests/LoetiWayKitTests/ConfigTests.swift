@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import LoetiWayKit
 
 @Suite("Customer config")
@@ -12,23 +13,28 @@ struct ConfigTests {
         #expect(config.protonTokenItem == "KundeA Proton Agent")
         #expect(config.vault == "agent-kundea")
         #expect(config.proton.expiration == .oneMonth)
-        #expect(config.proton.vaults == [VaultGrant(name: "agent-kundea"), VaultGrant(name: "agent-kundea-infra", role: .editor)])
+        #expect(
+            config.proton.vaults == [
+                VaultGrant(name: "agent-kundea"), VaultGrant(name: "agent-kundea-infra", role: .editor),
+            ])
         let github = try #require(config.tokenTargets(directory: URL(fileURLWithPath: "/c")).first)
         #expect(github.vault == "agent-kundea")
         #expect(github.reference == "pass://agent-kundea/GitHub Token/note")
         #expect(github.variable == "GH_TOKEN")
-        #expect(github.github == GitHubSettings(owner: "kundea-org", repositories: ["web", "api"], tokenName: "KundeA_PAT"))
+        #expect(
+            github.github == GitHubSettings(owner: "kundea-org", repositories: ["web", "api"], tokenName: "KundeA_PAT"))
     }
 
     @Test("overrides win over defaults")
     func overrides() throws {
-        let config = try CustomerConfig.parse("""
-        customer: Müller AG
-        proton:
-          agent: custom-agent
-          token_item: Müller Token
-          vaults: [{name: Müller}]
-        """)
+        let config = try CustomerConfig.parse(
+            """
+            customer: Müller AG
+            proton:
+              agent: custom-agent
+              token_item: Müller Token
+              vaults: [{name: Müller}]
+            """)
         #expect(config.agentName == "custom-agent")
         #expect(config.protonTokenItem == "Müller Token")
         #expect(config.proton.expiration == .threeMonths)
@@ -44,7 +50,8 @@ struct ConfigTests {
             try CustomerConfig.parse("customer: A\nproton:\n  vaults: [{name: agent-a}]\ntokens:\n  gitlab: {}\n")
         }
         #expect(throws: LWError.self) {
-            try CustomerConfig.parse("customer: A\nproton:\n  vaults: [{name: agent-a}]\ntokens:\n  github: {owner: o, token_item: X}\n")
+            try CustomerConfig.parse(
+                "customer: A\nproton:\n  vaults: [{name: agent-a}]\ntokens:\n  github: {owner: o, token_item: X}\n")
         }
     }
 
@@ -54,7 +61,8 @@ struct ConfigTests {
         #expect(throws: LWError.self) { try CustomerConfig.parse(noVault).validate(tokenVault: "lw-tokens") }
         let clash = Fixtures.kundeA + "\nenv:\n  GH_TOKEN: pass://agent-kundea/Other/password\n"
         #expect(throws: LWError.self) { try CustomerConfig.parse(clash).validate(tokenVault: "lw-tokens") }
-        let renamed = Fixtures.kundeA + "\n    variable: GITHUB_TOKEN\nenv:\n  GH_TOKEN: pass://agent-kundea/Other/password\n"
+        let renamed =
+            Fixtures.kundeA + "\n    variable: GITHUB_TOKEN\nenv:\n  GH_TOKEN: pass://agent-kundea/Other/password\n"
         try CustomerConfig.parse(renamed).validate(tokenVault: "lw-tokens")
     }
 
@@ -78,9 +86,12 @@ struct ConfigTests {
         try CustomerConfig.parse(Fixtures.kundeA).validate(tokenVault: "lw-tokens")
     }
 
-    @Test("only agent- vaults can be granted", arguments: [
-        "KundeA", "Agent-kundea", "agent-", "agent-Kunde A", "agent-kunde--a", "agent-kunde-", "lw-kundea", "agent-kundeä",
-    ])
+    @Test(
+        "only agent- vaults can be granted",
+        arguments: [
+            "KundeA", "Agent-kundea", "agent-", "agent-Kunde A", "agent-kunde--a", "agent-kunde-", "lw-kundea",
+            "agent-kundeä",
+        ])
     func nonAgentVaultIsRejected(name: String) {
         let config = CustomerConfig(customer: "KundeA", proton: ProtonSettings(vaults: [VaultGrant(name: name)]))
         #expect(throws: LWError.self) { try config.validate(tokenVault: "lw-tokens") }
@@ -94,8 +105,13 @@ struct ConfigTests {
 
     @Test("the rejection suggests an agent- name")
     func vaultSuggestion() {
-        let config = CustomerConfig(customer: "KundeA", proton: ProtonSettings(vaults: [VaultGrant(name: "KundeA Infra")]))
-        #expect(throws: LWError("Vault 'KundeA Infra' kann keinem Agent freigegeben werden: Vaults für Agents heissen agent-<name>, z.B. agent-kundea-infra")) {
+        let config = CustomerConfig(
+            customer: "KundeA", proton: ProtonSettings(vaults: [VaultGrant(name: "KundeA Infra")]))
+        #expect(
+            throws: LWError(
+                "Vault 'KundeA Infra' kann keinem Agent freigegeben werden: Vaults für Agents heissen agent-<name>, z.B. agent-kundea-infra"
+            )
+        ) {
             try config.validate(tokenVault: "lw-tokens")
         }
     }
@@ -119,24 +135,29 @@ struct ConfigTests {
         let config = CustomerConfig(
             customer: "A/B",
             proton: ProtonSettings(vaults: [VaultGrant(name: "X"), VaultGrant(name: "X")]),
-            tokens: TokenSection(github: GitHubPartial(owner: "", expiresInDays: 400, permissions: ["contents": "full"]))
+            tokens: TokenSection(
+                github: GitHubPartial(owner: "", expiresInDays: 400, permissions: ["contents": "full"]))
         )
         do {
             try config.validate(tokenVault: "lw-tokens")
             Issue.record("expected an error")
         } catch {
             let message = "\(error)"
-            for fragment in ["enthält '/'", "mehrfach", "agent-<name>", "tokens.github.owner", "expires_in_days", "contents"] {
+            for fragment in [
+                "enthält '/'", "mehrfach", "agent-<name>", "tokens.github.owner", "expires_in_days", "contents",
+            ] {
                 #expect(message.contains(fragment), "missing: \(fragment)")
             }
         }
     }
 
-    @Test("slugs are lowercase ASCII", arguments: [
-        ("KundeA", "kundea"),
-        ("Müller & Söhne AG", "muller-sohne-ag"),
-        ("  firma  ", "firma"),
-    ])
+    @Test(
+        "slugs are lowercase ASCII",
+        arguments: [
+            ("KundeA", "kundea"),
+            ("Müller & Söhne AG", "muller-sohne-ag"),
+            ("  firma  ", "firma"),
+        ])
     func slug(input: String, expected: String) {
         #expect(Slug.make(input) == expected)
     }
@@ -149,8 +170,9 @@ struct ConfigTests {
         #expect(config.root.path == GlobalConfig.defaultRoot)
         #expect(config.tokenVault == "lw-tokens")
 
-        try Fixtures.write("root: ~/Code\ntoken_vault: Tokens\nwarn_days: 30\nshared_vaults: [agent-firma-infra]\n",
-                           to: home.appendingPathComponent(".config/loeti-way/config.yaml"))
+        try Fixtures.write(
+            "root: ~/Code\ntoken_vault: Tokens\nwarn_days: 30\nshared_vaults: [agent-firma-infra]\n",
+            to: home.appendingPathComponent(".config/loeti-way/config.yaml"))
         config = try GlobalConfig.load(environment: environment)
         #expect(config.root.path == home.appendingPathComponent("Code").path)
         #expect(config.tokenVault == "Tokens")

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import LoetiWayKit
 
 @Suite("Token store")
@@ -7,19 +8,22 @@ struct TokenStoreTests {
     @Test("the token goes over stdin, the new note is created before old ones are deleted")
     func save() throws {
         let runner = FakeRunner()
-        runner.on(["item", "list"], stdout: """
-        {"items": [
-          {"id": "old", "share_id": "s", "title": "KundeA Proton Agent", "state": "Active"},
-          {"id": "other", "share_id": "s", "title": "KundeB Proton Agent", "state": "Active"}
-        ]}
-        """)
+        runner.on(
+            ["item", "list"],
+            stdout: """
+                {"items": [
+                  {"id": "old", "share_id": "s", "title": "KundeA Proton Agent", "state": "Active"},
+                  {"id": "other", "share_id": "s", "title": "KundeB Proton Agent", "state": "Active"}
+                ]}
+                """)
         let store = TokenStore(pass: PassCLI(runner: runner), vault: "lw-tokens")
         try store.save(title: "KundeA Proton Agent", token: "pst_secret::KEY")
 
-        #expect(runner.mutations == [
-            "item create note --vault-name lw-tokens --from-template -",
-            "item delete --share-id s --item-id old",
-        ])
+        #expect(
+            runner.mutations == [
+                "item create note --vault-name lw-tokens --from-template -",
+                "item delete --share-id s --item-id old",
+            ])
         for call in runner.calls {
             #expect(!call.arguments.joined().contains("pst_secret"))
         }

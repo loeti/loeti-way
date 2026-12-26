@@ -1,4 +1,5 @@
 import Foundation
+
 @testable import LoetiWayKit
 
 /// Stands in for pass-cli: answers by argument prefix (last match wins) and records calls.
@@ -22,16 +23,20 @@ final class FakeRunner: CommandRunner {
     }
 
     func once(_ prefix: [String], status: Int32 = 0, stdout: String = "", stderr: String = "") {
-        onceResponses.append((prefix, CommandResult(status: status, stdout: Data(stdout.utf8), stderr: Data(stderr.utf8))))
+        onceResponses.append(
+            (prefix, CommandResult(status: status, stdout: Data(stdout.utf8), stderr: Data(stderr.utf8))))
     }
 
     /// Like `on`, but only for calls in the session directory named `session` (its last component).
     func onSession(_ session: String, _ prefix: [String], status: Int32 = 0, stdout: String = "", stderr: String = "") {
-        sessionResponses.append((session, prefix, CommandResult(status: status, stdout: Data(stdout.utf8), stderr: Data(stderr.utf8))))
+        sessionResponses.append(
+            (session, prefix, CommandResult(status: status, stdout: Data(stdout.utf8), stderr: Data(stderr.utf8))))
     }
 
-    func onceSession(_ session: String, _ prefix: [String], status: Int32 = 0, stdout: String = "", stderr: String = "") {
-        onceSessionResponses.append((session, prefix, CommandResult(status: status, stdout: Data(stdout.utf8), stderr: Data(stderr.utf8))))
+    func onceSession(_ session: String, _ prefix: [String], status: Int32 = 0, stdout: String = "", stderr: String = "")
+    {
+        onceSessionResponses.append(
+            (session, prefix, CommandResult(status: status, stdout: Data(stdout.utf8), stderr: Data(stderr.utf8))))
     }
 
     private var sessionResponses: [(session: String, prefix: [String], result: CommandResult)] = []
@@ -41,7 +46,9 @@ final class FakeRunner: CommandRunner {
         let call = Call(arguments: arguments, stdin: stdin, environment: environment)
         calls.append(call)
         let session = call.sessionDirectory.map { URL(fileURLWithPath: $0).lastPathComponent }
-        if let index = onceSessionResponses.firstIndex(where: { $0.session == session && arguments.starts(with: $0.prefix) }) {
+        if let index = onceSessionResponses.firstIndex(where: {
+            $0.session == session && arguments.starts(with: $0.prefix)
+        }) {
             return onceSessionResponses.remove(at: index).result
         }
         if let index = onceResponses.firstIndex(where: { arguments.starts(with: $0.prefix) }) {
@@ -95,19 +102,20 @@ enum Fixtures {
     }
 
     static let kundeA = """
-    customer: KundeA
-    proton:
-      expiration: 1m
-      vaults:
-        - name: agent-kundea
-        - name: agent-kundea-infra
-          role: editor
-    tokens:
-      github:
-        owner: kundea-org
-        repositories: [web, api]
-    """
+        customer: KundeA
+        proton:
+          expiration: 1m
+          vaults:
+            - name: agent-kundea
+            - name: agent-kundea-infra
+              role: editor
+        tokens:
+          github:
+            owner: kundea-org
+            repositories: [web, api]
+        """
 
     /// KundeA with project web's own vault granted.
-    static let kundeAWithWeb = kundeA.replacingOccurrences(of: "      role: editor\n", with: "      role: editor\n    - name: agent-kundea-web\n")
+    static let kundeAWithWeb = kundeA.replacingOccurrences(
+        of: "      role: editor\n", with: "      role: editor\n    - name: agent-kundea-web\n")
 }

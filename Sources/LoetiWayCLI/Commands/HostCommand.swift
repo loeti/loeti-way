@@ -7,16 +7,16 @@ struct HostCommand: AsyncParsableCommand {
         commandName: "host",
         abstract: "Den Host-Agent prüfen, einrichten oder erneuern. Er liest die Agent-Tokens für lw env.",
         discussion: """
-        Der Host-Agent ist der einzige Agent mit Zugriff auf den Token-Vault, und nur als Viewer.
-        Dort liegen nur die Tokens der Proton-Agents; mit ihnen lesen die Agents der Kunden.
-        Er wird nur angemeldet, wenn sich der Agent eines Kunden anmelden muss, und gleich wieder
-        abgemeldet. Sein Token liegt in ~/.config/loeti-way/host-token, verschlüsselt mit einem
-        Schlüssel der Secure Enclave (host-key); entschlüsseln geht nur mit Touch ID bzw. deinem
-        Passwort.
+            Der Host-Agent ist der einzige Agent mit Zugriff auf den Token-Vault, und nur als Viewer.
+            Dort liegen nur die Tokens der Proton-Agents; mit ihnen lesen die Agents der Kunden.
+            Er wird nur angemeldet, wenn sich der Agent eines Kunden anmelden muss, und gleich wieder
+            abgemeldet. Sein Token liegt in ~/.config/loeti-way/host-token, verschlüsselt mit einem
+            Schlüssel der Secure Enclave (host-key); entschlüsseln geht nur mit Touch ID bzw. deinem
+            Passwort.
 
-        Ohne Option: verschlüsselt einen host-token älterer Versionen und prüft die Anmeldung
-        (Touch ID), ohne dein Konto.
-        """
+            Ohne Option: verschlüsselt einen host-token älterer Versionen und prüft die Anmeldung
+            (Touch ID), ohne dein Konto.
+            """
     )
 
     @OptionGroup var options: CommonOptions
@@ -27,7 +27,9 @@ struct HostCommand: AsyncParsableCommand {
     @Flag(help: "Mit deinem Konto: Token erneuern und in host-token schreiben. Der alte wird sofort ungültig.")
     var renew = false
 
-    @Flag(name: .customLong("set-token"), help: "Einen vorhandenen Token in host-token ablegen (Eingabe bleibt unsichtbar).")
+    @Flag(
+        name: .customLong("set-token"),
+        help: "Einen vorhandenen Token in host-token ablegen (Eingabe bleibt unsichtbar).")
     var setToken = false
 
     @Option(help: "Laufzeit beim Anlegen oder Erneuern (1w, 1m, 3m, 6m, 1y).")
@@ -45,8 +47,10 @@ struct HostCommand: AsyncParsableCommand {
         }
 
         if setToken {
-            guard let token = Console.readSecret("Token des Host-Agents (pst_…) einfügen: ")?
-                .trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
+            guard
+                let token = Console.readSecret("Token des Host-Agents (pst_…) einfügen: ")?
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty
+            else {
                 throw LWError("Kein Token eingegeben, nichts geändert.")
             }
             try HostToken.write(token, to: global.hostTokenFile, sealer: context.sealer)
@@ -62,15 +66,23 @@ struct HostCommand: AsyncParsableCommand {
             try await context.withAccount { pass in
                 let agent = try pass.listAgents().first { $0.name == global.hostAgent }
                 if renew {
-                    guard let agent else { throw LWError("Host-Agent '\(global.hostAgent)' gibt es nicht. Zuerst: lw host --setup") }
-                    print("Host-Agent '\(agent.name)', bisher \(Format.expiry(agent.expires, now: Date())). Der alte Token wird sofort ungültig.")
-                    guard yes || Console.confirm("Mit Laufzeit \(lifetime.rawValue) erneuern?") else { throw ExitCode.failure }
+                    guard let agent else {
+                        throw LWError("Host-Agent '\(global.hostAgent)' gibt es nicht. Zuerst: lw host --setup")
+                    }
+                    print(
+                        "Host-Agent '\(agent.name)', bisher \(Format.expiry(agent.expires, now: Date())). Der alte Token wird sofort ungültig."
+                    )
+                    guard yes || Console.confirm("Mit Laufzeit \(lifetime.rawValue) erneuern?") else {
+                        throw ExitCode.failure
+                    }
                     try saveNewToken(try pass.renewAgent(name: agent.name, lifetime: lifetime), context: context)
                     return
                 }
                 guard setup else { return }
                 if agent == nil {
-                    print("+ Host-Agent '\(global.hostAgent)' anlegen (Laufzeit \(lifetime.rawValue)), Token in \(global.hostTokenFile.path)")
+                    print(
+                        "+ Host-Agent '\(global.hostAgent)' anlegen (Laufzeit \(lifetime.rawValue)), Token in \(global.hostTokenFile.path)"
+                    )
                     guard yes || Console.confirm("Anlegen?") else { throw ExitCode.failure }
                     try saveNewToken(try pass.createAgent(name: global.hostAgent, lifetime: lifetime), context: context)
                 }
@@ -89,8 +101,9 @@ struct HostCommand: AsyncParsableCommand {
                     guard yes || Console.confirm("Rechte so ändern?") else { throw ExitCode.failure }
                     for action in plan.actions {
                         switch action {
-                        case let .grant(vault, role): try pass.grant(agent: global.hostAgent, vault: vault, role: role)
-                        case let .revoke(_, shareID, _): try pass.revoke(agent: global.hostAgent, shareID: shareID)
+                        case .grant(let vault, let role):
+                            try pass.grant(agent: global.hostAgent, vault: vault, role: role)
+                        case .revoke(_, let shareID, _): try pass.revoke(agent: global.hostAgent, shareID: shareID)
                         }
                         print("  ✓ \(action)")
                     }
@@ -133,8 +146,10 @@ struct HostCommand: AsyncParsableCommand {
     /// Logs in (Touch ID), reads the token vault's list and logs out again.
     private func login(_ context: AppContext) throws {
         let global = context.global
-        let count = try context.sessions.withHost(expected: global.hostAgent,
-                                                  token: { try context.hostToken(reason: "den Host-Agent zur Prüfung anmelden") }) { host in
+        let count = try context.sessions.withHost(
+            expected: global.hostAgent,
+            token: { try context.hostToken(reason: "den Host-Agent zur Prüfung anmelden") }
+        ) { host in
             print("✓ Host-Agent angemeldet: \(try host.session())")
             return try context.store(host.with(reason: "lw host: Token-Vault prüfen")).items().count
         }

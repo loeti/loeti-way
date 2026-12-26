@@ -1,13 +1,18 @@
 import Foundation
 import Testing
+
 @testable import LoetiWayKit
 
 @Suite("GitHub PAT")
 struct GitHubTests {
     @Test("the creation URL carries name, owner, expiry and permissions")
     func creationURL() throws {
-        let settings = GitHubSettings(owner: "kundea-org", expiresInDays: 30, permissions: ["pull_requests": "write", "contents": "read"], tokenName: "KundeA_PAT")
-        let target = TokenTarget(customer: "KundeA", project: nil, vault: "agent-kundea", variable: "GH_TOKEN", settings: .github(settings), directory: URL(fileURLWithPath: "/Code/KundeA"))
+        let settings = GitHubSettings(
+            owner: "kundea-org", expiresInDays: 30, permissions: ["pull_requests": "write", "contents": "read"],
+            tokenName: "KundeA_PAT")
+        let target = TokenTarget(
+            customer: "KundeA", project: nil, vault: "agent-kundea", variable: "GH_TOKEN", settings: .github(settings),
+            directory: URL(fileURLWithPath: "/Code/KundeA"))
         let url = GitHubPAT.creationURL(target: target, settings: settings)
         let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         let query = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })

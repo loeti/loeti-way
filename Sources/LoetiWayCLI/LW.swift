@@ -8,18 +8,18 @@ struct LW: AsyncParsableCommand {
         commandName: "lw",
         abstract: "Proton-Pass-Agents, Vault-Rechte und Tokens pro Kunde verwalten.",
         discussion: """
-        Jeder Kundenordner hat eine .loeti-way.yaml. lw legt danach einen Proton-Pass-Agent an,
-        gibt ihm genau die konfigurierten Vaults frei und legt seinen Token im Token-Vault ab.
-        Diesen Vault liest nur der Host-Agent (lw host), mit Touch ID und nur kurz. Tokens wie der GitHub-Token liegen im
-        Vault des Kunden (agent-<kunde>) oder eines Projekts (agent-<kunde>-<projekt>), mit
-        festem Titel pro Anbieter. Beim Betreten eines Ordners setzt `lw env` (aus der .envrc)
-        die Variablen, Asylum reicht sie weiter.
+            Jeder Kundenordner hat eine .loeti-way.yaml. lw legt danach einen Proton-Pass-Agent an,
+            gibt ihm genau die konfigurierten Vaults frei und legt seinen Token im Token-Vault ab.
+            Diesen Vault liest nur der Host-Agent (lw host), mit Touch ID und nur kurz. Tokens wie der GitHub-Token liegen im
+            Vault des Kunden (agent-<kunde>) oder eines Projekts (agent-<kunde>-<projekt>), mit
+            festem Titel pro Anbieter. Beim Betreten eines Ordners setzt `lw env` (aus der .envrc)
+            die Variablen, Asylum reicht sie weiter.
 
-        Dein Konto meldet lw nur an, solange ein Befehl es braucht (apply, renew, token, audit,
-        status --konto), in einer eigenen Sitzung, die danach gelöscht wird.
+            Dein Konto meldet lw nur an, solange ein Befehl es braucht (apply, renew, token, audit,
+            status --konto), in einer eigenen Sitzung, die danach gelöscht wird.
 
-        Globale Einstellungen: ~/.config/loeti-way/config.yaml (root, token_vault, host_agent, warn_days).
-        """,
+            Globale Einstellungen: ~/.config/loeti-way/config.yaml (root, token_vault, host_agent, warn_days).
+            """,
         version: "0.1.0",
         subcommands: [
             StatusCommand.self,
@@ -39,7 +39,9 @@ struct CommonOptions: ParsableArguments {
     @Option(help: "Verzeichnis, unter dem die Kunden liegen (Standard: root aus der Konfiguration).")
     var root: String?
 
-    @Option(name: .customLong("token-vault"), help: "Proton-Vault für die Tokens (Standard: token_vault aus der Konfiguration).")
+    @Option(
+        name: .customLong("token-vault"),
+        help: "Proton-Vault für die Tokens (Standard: token_vault aus der Konfiguration).")
     var tokenVault: String?
 }
 
@@ -99,7 +101,8 @@ struct AppContext {
         try? AgentExpiries.moveLegacy(from: global.legacyAgentsFile, to: global.agentsFile)
         let runner = ProcessRunner(executable: environment["LW_PASS_CLI"] ?? "pass-cli")
         let key = try SessionKey.loadOrCreate()
-        return AppContext(global: global, sessions: SessionStore(base: global.sessionsDirectory, runner: runner, encryptionKey: key))
+        return AppContext(
+            global: global, sessions: SessionStore(base: global.sessionsDirectory, runner: runner, encryptionKey: key))
     }
 
     var cwd: URL { URL(fileURLWithPath: FileManager.default.currentDirectoryPath) }

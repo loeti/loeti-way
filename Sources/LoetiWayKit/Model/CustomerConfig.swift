@@ -55,7 +55,9 @@ public struct ProtonSettings: Equatable, Sendable, Codable {
     public var tokenItem: String?
     public var vaults: [VaultGrant]
 
-    public init(agent: String? = nil, expiration: TokenLifetime = .threeMonths, tokenItem: String? = nil, vaults: [VaultGrant]) {
+    public init(
+        agent: String? = nil, expiration: TokenLifetime = .threeMonths, tokenItem: String? = nil, vaults: [VaultGrant]
+    ) {
         self.agent = agent
         self.expiration = expiration
         self.tokenItem = tokenItem
@@ -102,7 +104,9 @@ public struct CustomerConfig: Equatable, Sendable, Decodable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if container.contains(.github) {
-            throw LWError("'github' heisst jetzt 'tokens.github'. Der Token liegt dann im Vault '\(VaultNaming.agentPrefix)<kunde>' als '\(TokenKind.github.itemTitle)', nicht mehr im Token-Vault")
+            throw LWError(
+                "'github' heisst jetzt 'tokens.github'. Der Token liegt dann im Vault '\(VaultNaming.agentPrefix)<kunde>' als '\(TokenKind.github.itemTitle)', nicht mehr im Token-Vault"
+            )
         }
         customer = try container.decode(String.self, forKey: .customer)
         proton = try container.decode(ProtonSettings.self, forKey: .proton)
@@ -164,7 +168,9 @@ public struct CustomerConfig: Equatable, Sendable, Decodable {
         }
         for grant in proton.vaults {
             if grant.name == tokenVault {
-                problems.append("Der Token-Vault '\(tokenVault)' darf nicht in 'proton.vaults' stehen: der Agent könnte sonst die Tokens aller Agents lesen")
+                problems.append(
+                    "Der Token-Vault '\(tokenVault)' darf nicht in 'proton.vaults' stehen: der Agent könnte sonst die Tokens aller Agents lesen"
+                )
             } else if let problem = VaultNaming.problem(agentVault: grant.name) {
                 problems.append(problem)
             }
@@ -175,7 +181,8 @@ public struct CustomerConfig: Equatable, Sendable, Decodable {
         if !resolved.targets.isEmpty && !grantedVaults.contains(vault) {
             problems.append("Die Tokens liegen in '\(vault)': diesen Vault in 'proton.vaults' freigeben")
         }
-        problems += Export.problems(Export.make(tokens: resolved.targets, env: env, project: nil), granted: grantedVaults)
+        problems += Export.problems(
+            Export.make(tokens: resolved.targets, env: env, project: nil), granted: grantedVaults)
         if !problems.isEmpty {
             throw LWError(problems.joined(separator: "\n"))
         }
@@ -190,7 +197,10 @@ public struct LoadedCustomer: Sendable, Equatable {
     /// Project configs below this customer that couldn't be loaded.
     public var projectFailures: [CustomerLocator.Failure]
 
-    public init(config: CustomerConfig, file: URL, projects: [LoadedProject] = [], projectFailures: [CustomerLocator.Failure] = []) {
+    public init(
+        config: CustomerConfig, file: URL, projects: [LoadedProject] = [],
+        projectFailures: [CustomerLocator.Failure] = []
+    ) {
         self.config = config
         self.file = file
         self.projects = projects
@@ -203,7 +213,8 @@ public struct LoadedCustomer: Sendable, Equatable {
 
     /// Every variable `lw env` can set anywhere below this customer, sorted.
     public var variables: [String] {
-        Set(config.exports(directory: directory).map(\.variable) + projects.flatMap { $0.exports.map(\.variable) }).sorted()
+        Set(config.exports(directory: directory).map(\.variable) + projects.flatMap { $0.exports.map(\.variable) })
+            .sorted()
     }
 
     /// The project whose folder is `url` or contains it.
@@ -240,7 +251,9 @@ public struct LoadedCustomer: Sendable, Equatable {
         if let name {
             let project = try project(named: name)
             guard let target = project.tokens.first(where: { $0.kind == kind }) else {
-                throw LWError("Projekt \(project.name) hat keinen eigenen \(kind.label)-Token ('tokens.\(kind.rawValue)' und 'vault: own' in \(project.file.path))")
+                throw LWError(
+                    "Projekt \(project.name) hat keinen eigenen \(kind.label)-Token ('tokens.\(kind.rawValue)' und 'vault: own' in \(project.file.path))"
+                )
             }
             return target
         }
@@ -252,8 +265,9 @@ public struct LoadedCustomer: Sendable, Equatable {
             return target
         }
         let known = projects.filter { $0.tokens.contains { $0.kind == kind } }.map(\.name).joined(separator: ", ")
-        throw LWError("\(config.customer) hat keinen \(kind.label)-Token ('tokens.\(kind.rawValue)' in \(CustomerConfig.fileName))"
-            + (known.isEmpty ? "" : ". Projekte mit eigenem Token: \(known) (--project <name>)"))
+        throw LWError(
+            "\(config.customer) hat keinen \(kind.label)-Token ('tokens.\(kind.rawValue)' in \(CustomerConfig.fileName))"
+                + (known.isEmpty ? "" : ". Projekte mit eigenem Token: \(known) (--project <name>)"))
     }
 
     /// The broken project config whose folder is `url` or contains it.
@@ -278,6 +292,8 @@ public struct LoadedCustomer: Sendable, Equatable {
             throw LWError(failure.message)
         }
         let known = projects.map(\.name).joined(separator: ", ")
-        throw LWError("Kein Projekt '\(name)' bei \(config.customer)" + (known.isEmpty ? " (es gibt noch keine, `lw init --project`)" : ". Vorhanden: \(known)"))
+        throw LWError(
+            "Kein Projekt '\(name)' bei \(config.customer)"
+                + (known.isEmpty ? " (es gibt noch keine, `lw init --project`)" : ". Vorhanden: \(known)"))
     }
 }

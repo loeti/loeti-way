@@ -33,8 +33,10 @@ public enum Format {
 /// Lowercase ASCII name with dashes, used for default agent names.
 public enum Slug {
     public static func make(_ text: String) -> String {
-        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .lowercased()
+        let folded = text.folding(
+            options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")
+        )
+        .lowercased()
         var result = ""
         var lastWasDash = false
         for scalar in folded.unicodeScalars {

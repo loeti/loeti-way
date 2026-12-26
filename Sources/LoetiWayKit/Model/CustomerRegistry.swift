@@ -20,8 +20,10 @@ public struct CustomerRegistry: Equatable, Sendable {
         /// Project folder → variable → reference of the project's own exports.
         public var projects: [String: [String: String]]
 
-        public init(directory: String, customer: String, agent: String, protonTokenItem: String,
-                    vaults: [String] = [], exports: [String: String] = [:], projects: [String: [String: String]] = [:]) {
+        public init(
+            directory: String, customer: String, agent: String, protonTokenItem: String,
+            vaults: [String] = [], exports: [String: String] = [:], projects: [String: [String: String]] = [:]
+        ) {
             self.directory = directory
             self.customer = customer
             self.agent = agent
@@ -86,8 +88,12 @@ public struct CustomerRegistry: Equatable, Sendable {
         /// The vaults lw stores this customer's provider tokens in: `agent-<customer>` and
         /// `agent-<customer>-<folder>` per project.
         var tokenVaults: Set<String> {
-            Set([VaultNaming.agentVault(customer: customer)]
-                + projects.keys.map { VaultNaming.projectVault(customer: customer, project: URL(fileURLWithPath: $0).lastPathComponent) })
+            Set(
+                [VaultNaming.agentVault(customer: customer)]
+                    + projects.keys.map {
+                        VaultNaming.projectVault(
+                            customer: customer, project: URL(fileURLWithPath: $0).lastPathComponent)
+                    })
         }
 
         /// Vaults that values are read from, customer and projects.
@@ -135,10 +141,14 @@ public struct CustomerRegistry: Equatable, Sendable {
     public func verify(_ loaded: LoadedCustomer) throws {
         let current = Entry(loaded)
         guard let registered = entry(directory: loaded.directory) else {
-            throw LWError("\(loaded.file.path) ist nicht registriert. Ist das deine Konfiguration, bestätige sie mit: lw apply \(loaded.config.customer)")
+            throw LWError(
+                "\(loaded.file.path) ist nicht registriert. Ist das deine Konfiguration, bestätige sie mit: lw apply \(loaded.config.customer)"
+            )
         }
         guard registered.customerPart == current.customerPart else {
-            throw LWError("\(loaded.file.path) weicht von der Registrierung ab (\(Self.differences(registered.customerPart, current.customerPart).joined(separator: ", "))). Ist das gewollt, bestätige es mit: lw apply \(loaded.config.customer)")
+            throw LWError(
+                "\(loaded.file.path) weicht von der Registrierung ab (\(Self.differences(registered.customerPart, current.customerPart).joined(separator: ", "))). Ist das gewollt, bestätige es mit: lw apply \(loaded.config.customer)"
+            )
         }
     }
 
@@ -147,9 +157,13 @@ public struct CustomerRegistry: Equatable, Sendable {
         let current = Entry.map(project.exports)
         switch entry(directory: loaded.directory)?.projects[Entry.key(project)] {
         case nil:
-            throw LWError("\(project.file.path) ist nicht registriert. Ist das deine Konfiguration, bestätige sie mit: lw apply \(loaded.config.customer)")
+            throw LWError(
+                "\(project.file.path) ist nicht registriert. Ist das deine Konfiguration, bestätige sie mit: lw apply \(loaded.config.customer)"
+            )
         case let registered? where registered != current:
-            throw LWError("\(project.file.path) weicht von der Registrierung ab. Ist das gewollt, bestätige es mit: lw apply \(loaded.config.customer)")
+            throw LWError(
+                "\(project.file.path) weicht von der Registrierung ab. Ist das gewollt, bestätige es mit: lw apply \(loaded.config.customer)"
+            )
         default:
             break
         }
@@ -159,7 +173,9 @@ public struct CustomerRegistry: Equatable, Sendable {
     public func changes(for loaded: LoadedCustomer) -> [String] {
         let current = Entry(loaded)
         guard let registered = entry(directory: loaded.directory) else {
-            return ["neu: \(current.customer) in \(current.directory), Agent \(current.agent), Vaults \(current.vaults.joined(separator: ", "))"]
+            return [
+                "neu: \(current.customer) in \(current.directory), Agent \(current.agent), Vaults \(current.vaults.joined(separator: ", "))"
+            ]
                 + Self.exportLines(current.exports, prefix: "")
                 + current.projects.keys.sorted().flatMap { directory in
                     ["Projekt \(directory)"] + Self.exportLines(current.projects[directory] ?? [:], prefix: "  ")
@@ -181,10 +197,14 @@ public struct CustomerRegistry: Equatable, Sendable {
         let others = entries.filter { $0.directory != current.directory }
         for vault in current.grantedVaults.intersection(sharedVaults).sorted() {
             if let role = current.role(of: vault), role != VaultRole.viewer.rawValue {
-                throw LWError("Vault '\(vault)' ist gemeinsam (shared_vaults) und darf nur als viewer freigegeben werden, nicht als \(role)")
+                throw LWError(
+                    "Vault '\(vault)' ist gemeinsam (shared_vaults) und darf nur als viewer freigegeben werden, nicht als \(role)"
+                )
             }
             if let owner = (others + [current]).first(where: { $0.tokenVaults.contains(vault) }) {
-                throw LWError("Vault '\(vault)' kann nicht gemeinsam sein (shared_vaults): darin liegen die Tokens von \(owner.customer) (\(owner.directory))")
+                throw LWError(
+                    "Vault '\(vault)' kann nicht gemeinsam sein (shared_vaults): darin liegen die Tokens von \(owner.customer) (\(owner.directory))"
+                )
             }
         }
         for other in others {
@@ -192,16 +212,21 @@ public struct CustomerRegistry: Equatable, Sendable {
                 throw LWError("Agent '\(current.agent)' gehört schon zu \(other.customer) (\(other.directory))")
             }
             if other.protonTokenItem == current.protonTokenItem {
-                throw LWError("Notiz '\(current.protonTokenItem)' gehört schon zu \(other.customer) (\(other.directory))")
+                throw LWError(
+                    "Notiz '\(current.protonTokenItem)' gehört schon zu \(other.customer) (\(other.directory))")
             }
             let overlap = current.exportVaults.intersection(other.grantedVaults)
                 .union(other.exportVaults.intersection(current.grantedVaults))
             for vault in overlap.sorted() {
                 guard sharedVaults.contains(vault) else {
-                    throw LWError("Vault '\(vault)' ist auch \(other.customer) (\(other.directory)) freigegeben; ein Vault mit Tokens oder env-Werten gehört nur einem Kunden. Ist er für alle Kunden gedacht (z.B. Firmen-Infrastruktur), trag ihn in ~/.config/loeti-way/config.yaml unter shared_vaults ein")
+                    throw LWError(
+                        "Vault '\(vault)' ist auch \(other.customer) (\(other.directory)) freigegeben; ein Vault mit Tokens oder env-Werten gehört nur einem Kunden. Ist er für alle Kunden gedacht (z.B. Firmen-Infrastruktur), trag ihn in ~/.config/loeti-way/config.yaml unter shared_vaults ein"
+                    )
                 }
                 if let role = other.role(of: vault), role != VaultRole.viewer.rawValue {
-                    throw LWError("Vault '\(vault)' ist gemeinsam (shared_vaults), aber \(other.customer) (\(other.directory)) hat ihn als \(role); gemeinsame Vaults nur als viewer. Korrigiere dort und führe lw apply \(other.customer) aus")
+                    throw LWError(
+                        "Vault '\(vault)' ist gemeinsam (shared_vaults), aber \(other.customer) (\(other.directory)) hat ihn als \(role); gemeinsame Vaults nur als viewer. Korrigiere dort und führe lw apply \(other.customer) aus"
+                    )
                 }
             }
         }
@@ -212,7 +237,9 @@ public struct CustomerRegistry: Equatable, Sendable {
         var result: [String] = []
         if old.customer != new.customer { result.append("customer: \(old.customer) → \(new.customer)") }
         if old.agent != new.agent { result.append("Agent: \(old.agent) → \(new.agent)") }
-        if old.protonTokenItem != new.protonTokenItem { result.append("Proton-Notiz: \(old.protonTokenItem) → \(new.protonTokenItem)") }
+        if old.protonTokenItem != new.protonTokenItem {
+            result.append("Proton-Notiz: \(old.protonTokenItem) → \(new.protonTokenItem)")
+        }
         if old.vaults != new.vaults {
             result.append("Vaults: \(old.vaults.joined(separator: ", ")) → \(new.vaults.joined(separator: ", "))")
         }
@@ -223,7 +250,7 @@ public struct CustomerRegistry: Equatable, Sendable {
                 result += ["Projekt neu: \(directory)"] + exportLines(added, prefix: "")
             case (.some, nil):
                 result.append("Projekt entfernt: \(directory)")
-            case let (before?, after?):
+            case (let before?, let after?):
                 result += exportDifferences(before, after, prefix: "Projekt \(directory): ")
             default:
                 break

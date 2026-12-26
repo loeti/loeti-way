@@ -57,7 +57,9 @@ public struct TokenSection: Decodable, Equatable, Sendable {
     public var isEmpty: Bool { github == nil }
 
     /// Resolved tokens stored in `vault`. `parent` is the customer's section when resolving a project.
-    func resolve(customer: String, project: String?, vault: String, directory: URL, parent: TokenSection?) -> (targets: [TokenTarget], problems: [String]) {
+    func resolve(customer: String, project: String?, vault: String, directory: URL, parent: TokenSection?) -> (
+        targets: [TokenTarget], problems: [String]
+    ) {
         var targets: [TokenTarget] = []
         var problems: [String] = []
         if let github {
@@ -69,16 +71,19 @@ public struct TokenSection: Decodable, Equatable, Sendable {
                     expiresInDays: github.expiresInDays ?? inherited?.expiresInDays ?? 90,
                     permissions: github.permissions ?? inherited?.permissions ?? GitHubSettings.defaultPermissions,
                     repositories: github.repositories ?? project.map { [$0] } ?? [],
-                    tokenName: github.tokenName ?? ([customer] + (project.map { [$0] } ?? []) + ["PAT"]).joined(separator: "_")
+                    tokenName: github.tokenName
+                        ?? ([customer] + (project.map { [$0] } ?? []) + ["PAT"]).joined(separator: "_")
                 )
                 problems += settings.problems(section: section)
-                targets.append(TokenTarget(
-                    customer: customer, project: project, vault: vault,
-                    variable: github.variable ?? inherited?.variable ?? TokenKind.github.defaultVariable,
-                    settings: .github(settings), directory: directory
-                ))
+                targets.append(
+                    TokenTarget(
+                        customer: customer, project: project, vault: vault,
+                        variable: github.variable ?? inherited?.variable ?? TokenKind.github.defaultVariable,
+                        settings: .github(settings), directory: directory
+                    ))
             } else {
-                problems.append("'\(section).owner' fehlt" + (project == nil ? "" : ", und \(customer) hat auch keinen"))
+                problems.append(
+                    "'\(section).owner' fehlt" + (project == nil ? "" : ", und \(customer) hat auch keinen"))
             }
         }
         return (targets, problems)
@@ -94,8 +99,10 @@ public struct GitHubPartial: Decodable, Equatable, Sendable {
     public var tokenName: String?
     public var variable: String?
 
-    public init(owner: String? = nil, expiresInDays: Int? = nil, permissions: [String: String]? = nil,
-                repositories: [String]? = nil, tokenName: String? = nil, variable: String? = nil) {
+    public init(
+        owner: String? = nil, expiresInDays: Int? = nil, permissions: [String: String]? = nil,
+        repositories: [String]? = nil, tokenName: String? = nil, variable: String? = nil
+    ) {
         self.owner = owner
         self.expiresInDays = expiresInDays
         self.permissions = permissions
@@ -114,7 +121,9 @@ public struct GitHubPartial: Decodable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if container.contains(.tokenItem) {
-            throw LWError("'tokens.github.token_item' gibt es nicht mehr: der Token liegt immer als '\(TokenKind.github.itemTitle)' im Vault des Kunden bzw. Projekts")
+            throw LWError(
+                "'tokens.github.token_item' gibt es nicht mehr: der Token liegt immer als '\(TokenKind.github.itemTitle)' im Vault des Kunden bzw. Projekts"
+            )
         }
         owner = try container.decodeIfPresent(String.self, forKey: .owner)
         expiresInDays = try container.decodeIfPresent(Int.self, forKey: .expiresInDays)
@@ -139,8 +148,10 @@ public struct GitHubSettings: Equatable, Sendable {
 
     public static let defaultPermissions = ["contents": "write", "pull_requests": "write"]
 
-    public init(owner: String, expiresInDays: Int = 90, permissions: [String: String] = defaultPermissions,
-                repositories: [String] = [], tokenName: String) {
+    public init(
+        owner: String, expiresInDays: Int = 90, permissions: [String: String] = defaultPermissions,
+        repositories: [String] = [], tokenName: String
+    ) {
         self.owner = owner
         self.expiresInDays = expiresInDays
         self.permissions = permissions
@@ -156,7 +167,8 @@ public struct GitHubSettings: Equatable, Sendable {
         if !(1...366).contains(expiresInDays) {
             problems.append("'\(section).expires_in_days' muss zwischen 1 und 366 liegen")
         }
-        for (name, level) in permissions.sorted(by: { $0.key < $1.key }) where !["read", "write", "admin"].contains(level) {
+        for (name, level) in permissions.sorted(by: { $0.key < $1.key })
+        where !["read", "write", "admin"].contains(level) {
             problems.append("'\(section).permissions.\(name)': '\(level)' ist nicht read, write oder admin")
         }
         return problems
@@ -186,7 +198,9 @@ public struct TokenTarget: Equatable, Sendable {
     /// Folder of the customer or project.
     public var directory: URL
 
-    public init(customer: String, project: String?, vault: String, variable: String, settings: ProviderSettings, directory: URL) {
+    public init(
+        customer: String, project: String?, vault: String, variable: String, settings: ProviderSettings, directory: URL
+    ) {
         self.customer = customer
         self.project = project
         self.vault = vault
@@ -201,7 +215,7 @@ public struct TokenTarget: Equatable, Sendable {
 
     public var github: GitHubSettings? {
         switch settings {
-        case let .github(settings): settings
+        case .github(let settings): settings
         }
     }
 
@@ -212,7 +226,8 @@ public struct TokenTarget: Equatable, Sendable {
 
     /// The command that creates or renews this token.
     public var command: String {
-        "lw token \(kind.rawValue) \(Self.shellWord(customer))" + (project.map { " --project \(Self.shellWord($0))" } ?? "")
+        "lw token \(kind.rawValue) \(Self.shellWord(customer))"
+            + (project.map { " --project \(Self.shellWord($0))" } ?? "")
     }
 
     static func shellWord(_ text: String) -> String {
@@ -244,7 +259,7 @@ public struct Export: Equatable, Sendable {
     }
 
     public var token: TokenTarget? {
-        if case let .token(target) = source { return target }
+        if case .token(let target) = source { return target }
         return nil
     }
 
@@ -252,8 +267,12 @@ public struct Export: Equatable, Sendable {
 
     /// Tokens first, then `env`, each sorted by variable.
     static func make(tokens: [TokenTarget], env: [String: String]?, project: String?) -> [Export] {
-        tokens.sorted { $0.variable < $1.variable }.map { Export(variable: $0.variable, reference: $0.reference, source: .token($0), project: project) }
-            + (env ?? [:]).sorted { $0.key < $1.key }.map { Export(variable: $0.key, reference: $0.value, source: .env, project: project) }
+        tokens.sorted { $0.variable < $1.variable }.map {
+            Export(variable: $0.variable, reference: $0.reference, source: .token($0), project: project)
+        }
+            + (env ?? [:]).sorted { $0.key < $1.key }.map {
+                Export(variable: $0.key, reference: $0.value, source: .env, project: project)
+            }
     }
 
     /// Problems with the variables and references of one file. `granted` are the vaults the
@@ -272,9 +291,12 @@ public struct Export: Equatable, Sendable {
             guard case .env = export.source else { continue }
             switch PassReference(export.reference) {
             case nil:
-                problems.append("'\(path)': '\(export.reference)' ist keine Referenz der Form pass://<vault>/<eintrag>/<feld>")
+                problems.append(
+                    "'\(path)': '\(export.reference)' ist keine Referenz der Form pass://<vault>/<eintrag>/<feld>")
             case let parsed? where !VaultNaming.isAgentVault(parsed.vault) || !granted.contains(parsed.vault):
-                problems.append("'\(path)': Vault '\(parsed.vault)' steht nicht in 'proton.vaults'; der Agent könnte ihn nicht lesen")
+                problems.append(
+                    "'\(path)': Vault '\(parsed.vault)' steht nicht in 'proton.vaults'; der Agent könnte ihn nicht lesen"
+                )
             default:
                 break
             }

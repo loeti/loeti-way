@@ -39,19 +39,27 @@ public struct GlobalConfig: Equatable, Sendable {
     public var legacyAgentsFile: URL
     public var sessionsDirectory: URL
 
-    public init(root: URL, tokenVault: String = GlobalConfig.defaultTokenVault, hostAgent: String = GlobalConfig.defaultHostAgent,
-                warnDays: Int = 14, sharedVaults: Set<String> = [], environment: [String: String] = [:]) {
+    public init(
+        root: URL, tokenVault: String = GlobalConfig.defaultTokenVault,
+        hostAgent: String = GlobalConfig.defaultHostAgent,
+        warnDays: Int = 14, sharedVaults: Set<String> = [], environment: [String: String] = [:]
+    ) {
         self.root = root
         self.tokenVault = tokenVault
         self.hostAgent = hostAgent
         self.warnDays = warnDays
         self.sharedVaults = sharedVaults
-        self.hostTokenFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("host-token")
-        self.hostKeyFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("host-key")
-        self.registryFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("customers.yaml")
+        self.hostTokenFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent(
+            "host-token")
+        self.hostKeyFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent(
+            "host-key")
+        self.registryFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent(
+            "customers.yaml")
         self.agentsFile = Self.cacheURL(environment: environment).appendingPathComponent("agents.yaml")
-        self.legacyAgentsFile = Self.fileURL(environment: environment).deletingLastPathComponent().appendingPathComponent("agents.yaml")
-        self.sessionsDirectory = Self.cacheURL(environment: environment).appendingPathComponent("sessions", isDirectory: true)
+        self.legacyAgentsFile = Self.fileURL(environment: environment).deletingLastPathComponent()
+            .appendingPathComponent("agents.yaml")
+        self.sessionsDirectory = Self.cacheURL(environment: environment).appendingPathComponent(
+            "sessions", isDirectory: true)
     }
 
     private struct File: Decodable {
@@ -75,19 +83,22 @@ public struct GlobalConfig: Equatable, Sendable {
     }
 
     static func cacheURL(environment: [String: String]) -> URL {
-        let base = environment["XDG_CACHE_HOME"].map { URL(fileURLWithPath: $0) }
+        let base =
+            environment["XDG_CACHE_HOME"].map { URL(fileURLWithPath: $0) }
             ?? home(environment).appendingPathComponent(".cache")
         return base.appendingPathComponent("loeti-way", isDirectory: true)
     }
 
     public static func fileURL(environment: [String: String]) -> URL {
-        let base = environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
+        let base =
+            environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
             ?? home(environment).appendingPathComponent(".config")
         return base.appendingPathComponent("loeti-way").appendingPathComponent("config.yaml")
     }
 
     /// Order: environment (`LW_ROOT`, `LW_TOKEN_VAULT`) → config file → defaults.
-    public static func load(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> GlobalConfig {
+    public static func load(environment: [String: String] = ProcessInfo.processInfo.environment) throws -> GlobalConfig
+    {
         let url = fileURL(environment: environment)
         var file = File()
         if FileManager.default.fileExists(atPath: url.path) {

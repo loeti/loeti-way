@@ -36,9 +36,9 @@ public enum PassSession: Equatable, Sendable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .account(username?): "angemeldet als \(username) (dein Konto, Zugriff auf alle Vaults)"
+        case .account(let username?): "angemeldet als \(username) (dein Konto, Zugriff auf alle Vaults)"
         case .account(nil): "angemeldet mit deinem Konto (Zugriff auf alle Vaults)"
-        case let .token(name?): "angemeldet mit dem Token von Agent '\(name)'"
+        case .token(let name?): "angemeldet mit dem Token von Agent '\(name)'"
         case .token(nil): "angemeldet mit einem Agent-Token"
         case .loggedOut: "nicht angemeldet"
         }
@@ -47,7 +47,9 @@ public enum PassSession: Equatable, Sendable, CustomStringConvertible {
     public func requireAccount() throws {
         switch self {
         case .account: return
-        case .token: throw LWError("Mit einem Agent-Token angemeldet, nicht mit deinem Konto. Agents kann nur dein Konto verwalten.")
+        case .token:
+            throw LWError(
+                "Mit einem Agent-Token angemeldet, nicht mit deinem Konto. Agents kann nur dein Konto verwalten.")
         case .loggedOut: throw LWError("Nicht mit deinem Konto bei Proton Pass angemeldet.")
         }
     }

@@ -15,7 +15,10 @@ public struct GitHubRepository: Equatable, Hashable, Sendable, CustomStringConve
     /// `git@github.com:o/r.git`, `ssh://git@github.com/o/r`, `https://github.com/o/r.git`, …
     public init?(remote url: String) {
         var rest = url.trimmingCharacters(in: .whitespaces)
-        let prefixes = ["git@github.com:", "ssh://git@github.com/", "https://github.com/", "http://github.com/", "git://github.com/"]
+        let prefixes = [
+            "git@github.com:", "ssh://git@github.com/", "https://github.com/", "http://github.com/",
+            "git://github.com/",
+        ]
         if let prefix = prefixes.first(where: rest.hasPrefix) {
             rest = String(rest.dropFirst(prefix.count))
         } else if let range = rest.range(of: "@github.com/"), rest.hasPrefix("https://") {
@@ -52,14 +55,17 @@ public struct GitRepository: Equatable, Sendable {
         var gitDir = dotGit
         if !isDirectory.boolValue {
             guard let text = try? String(contentsOf: dotGit, encoding: .utf8),
-                  let line = text.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("gitdir:") }) else {
+                let line = text.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("gitdir:") })
+            else {
                 return GitRepository(directory: directory, origin: nil)
             }
             let path = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
             gitDir = path.hasPrefix("/") ? URL(fileURLWithPath: path) : directory.appendingPathComponent(path)
             if let common = try? String(contentsOf: gitDir.appendingPathComponent("commondir"), encoding: .utf8) {
                 let commonPath = common.trimmingCharacters(in: .whitespacesAndNewlines)
-                gitDir = commonPath.hasPrefix("/") ? URL(fileURLWithPath: commonPath) : gitDir.appendingPathComponent(commonPath)
+                gitDir =
+                    commonPath.hasPrefix("/")
+                    ? URL(fileURLWithPath: commonPath) : gitDir.appendingPathComponent(commonPath)
             }
         }
         let config = (try? String(contentsOf: gitDir.appendingPathComponent("config"), encoding: .utf8)) ?? ""
@@ -84,7 +90,9 @@ public struct GitRepository: Equatable, Sendable {
 
     /// Working copies up to `maxDepth` levels below `directory` (and `directory` itself). Doesn't
     /// descend into a repository, nor into folders `stop` returns true for.
-    public static func find(below directory: URL, maxDepth: Int, stop: (URL) -> Bool = { _ in false }) -> [GitRepository] {
+    public static func find(below directory: URL, maxDepth: Int, stop: (URL) -> Bool = { _ in false })
+        -> [GitRepository]
+    {
         var found: [GitRepository] = []
         func visit(_ folder: URL, depth: Int) {
             if depth > 0 && stop(folder) { return }

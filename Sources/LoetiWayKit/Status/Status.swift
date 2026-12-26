@@ -34,7 +34,8 @@ public struct StatusSection: Equatable, Sendable {
 
     public func render() -> String {
         let indent = "\n    "
-        return (["\(needsAttention ? "!" : "✓") \(title)"]
+        return
+            (["\(needsAttention ? "!" : "✓") \(title)"]
             + lines.map { "  \($0.symbol) \($0.text.replacingOccurrences(of: "\n", with: indent))" })
             .joined(separator: "\n")
     }
@@ -61,9 +62,11 @@ public struct StatusCollector {
     public var agentLogin: (CustomerConfig) throws -> PassCLI
     public var now: Date
 
-    public init(global: GlobalConfig, registry: CustomerRegistry, expiries: AgentExpiries, hostToken: HostToken.State,
-                defaultSession: PassSession?, account: PassCLI? = nil, agents: [ProtonAgent]? = nil,
-                checker: (any GitHubTokenChecker)?, agentLogin: @escaping (CustomerConfig) throws -> PassCLI, now: Date) {
+    public init(
+        global: GlobalConfig, registry: CustomerRegistry, expiries: AgentExpiries, hostToken: HostToken.State,
+        defaultSession: PassSession?, account: PassCLI? = nil, agents: [ProtonAgent]? = nil,
+        checker: (any GitHubTokenChecker)?, agentLogin: @escaping (CustomerConfig) throws -> PassCLI, now: Date
+    ) {
         self.global = global
         self.registry = registry
         self.expiries = expiries
@@ -90,7 +93,8 @@ public struct StatusCollector {
         case .sealed: section.lines.append(.ok("host-token verschlüsselt (Secure Enclave)"))
         case .plaintext: section.lines.append(.todo("host-token ist unverschlüsselt → lw host"))
         case .missing: section.lines.append(.todo("\(file) fehlt → lw host --setup oder lw host --set-token"))
-        case let .exposed(mode): section.lines.append(.todo("\(file) ist für andere lesbar (\(mode)) → chmod 600 \(file)"))
+        case .exposed(let mode):
+            section.lines.append(.todo("\(file) ist für andere lesbar (\(mode)) → chmod 600 \(file)"))
         case .invalid: section.lines.append(.todo("\(file) ist kein host-token von lw → lw host --set-token"))
         }
         if let items {
@@ -109,7 +113,8 @@ public struct StatusCollector {
                     actual: try account.listAccess(agentID: agent.id),
                     allowed: { $0 == global.tokenVault }
                 )
-                section.lines += plan.isEmpty
+                section.lines +=
+                    plan.isEmpty
                     ? [.ok("Rechte: nur '\(global.tokenVault)' als Viewer")]
                     : [.todo("Rechte weichen ab → lw host --setup")] + plan.actions.map { .info("\($0)") }
             } catch {
@@ -121,8 +126,11 @@ public struct StatusCollector {
 
         switch defaultSession {
         case .account?:
-            section.lines.append(.todo("Dein Konto ist in der normalen pass-cli-Anmeldung angemeldet, jeder Prozess kann es benutzen → pass-cli logout"))
-        case let .token(name)?:
+            section.lines.append(
+                .todo(
+                    "Dein Konto ist in der normalen pass-cli-Anmeldung angemeldet, jeder Prozess kann es benutzen → pass-cli logout"
+                ))
+        case .token(let name)?:
             section.lines.append(.info("Normale pass-cli-Anmeldung: Agent '\(name ?? "?")'"))
         case .loggedOut?:
             section.lines.append(.ok("Normale pass-cli-Anmeldung leer"))
@@ -135,7 +143,9 @@ public struct StatusCollector {
     /// The expiry of an agent's token: from the account if logged in, else as last recorded.
     func expiryLine(_ label: String, agent name: String) -> StatusLine {
         if let agents {
-            guard let agent = agents.first(where: { $0.name == name }) else { return .info("\(label): Agent '\(name)' fehlt") }
+            guard let agent = agents.first(where: { $0.name == name }) else {
+                return .info("\(label): Agent '\(name)' fehlt")
+            }
             return dated("\(label) (\(name))", agent.expires, recorded: false)
         }
         guard let date = expiries.expires[name] else {
@@ -188,9 +198,13 @@ public struct StatusCollector {
         }
 
         func contains(vault: String, title: String) -> Result<Bool, LWError> {
-            let list = lists[vault] ?? pass().flatMap { pass in
-                Result { try pass.listItems(vault: vault).filter(\.isActive) }.mapError { LWError("Vault '\(vault)' nicht lesbar: \($0)") }
-            }
+            let list =
+                lists[vault]
+                ?? pass().flatMap { pass in
+                    Result { try pass.listItems(vault: vault).filter(\.isActive) }.mapError {
+                        LWError("Vault '\(vault)' nicht lesbar: \($0)")
+                    }
+                }
             lists[vault] = list
             return list.map { $0.contains { $0.title == title } }
         }
@@ -223,10 +237,13 @@ public struct StatusCollector {
             if let agent = agents.first(where: { $0.name == config.agentName }), let account {
                 section.lines.append(dated("Agent \(agent.name)", agent.expires, recorded: false))
                 do {
-                    let plan = AccessPlan.make(desired: config.proton.vaults, actual: try account.listAccess(agentID: agent.id))
-                    section.lines += plan.isEmpty
+                    let plan = AccessPlan.make(
+                        desired: config.proton.vaults, actual: try account.listAccess(agentID: agent.id))
+                    section.lines +=
+                        plan.isEmpty
                         ? [.ok("Rechte wie konfiguriert")]
-                        : [.todo("Rechte: \(plan.actions.count) Änderung(en) offen → lw apply \(name)")] + plan.actions.map { .info("\($0)") }
+                        : [.todo("Rechte: \(plan.actions.count) Änderung(en) offen → lw apply \(name)")]
+                            + plan.actions.map { .info("\($0)") }
                     section.lines += plan.notes.map { .info($0) }
                 } catch {
                     section.lines.append(.todo("Rechte nicht lesbar: \(error)"))
@@ -238,12 +255,16 @@ public struct StatusCollector {
             section.lines.append(expiryLine("Agent", agent: config.agentName))
         }
         if let tokenItems, !tokenItems.contains(where: { $0.title == config.protonTokenItem }) {
-            section.lines.append(.todo("Token des Agents fehlt in '\(global.tokenVault)' / '\(config.protonTokenItem)' → lw apply \(name) bzw. lw renew \(name)"))
+            section.lines.append(
+                .todo(
+                    "Token des Agents fehlt in '\(global.tokenVault)' / '\(config.protonTokenItem)' → lw apply \(name) bzw. lw renew \(name)"
+                ))
         }
 
         section.lines.append(envrcLine(customer.directory, label: ".envrc"))
         guard confirmed else {
-            section.lines.append(.info("Tokens, env und Repos nicht geprüft, solange die Konfiguration nicht bestätigt ist"))
+            section.lines.append(
+                .info("Tokens, env und Repos nicht geprüft, solange die Konfiguration nicht bestätigt ist"))
             return section
         }
 
@@ -251,7 +272,7 @@ public struct StatusCollector {
         let exports = config.exports(directory: customer.directory)
         let hasExports = !exports.isEmpty || customer.projects.contains { !$0.exports.isEmpty }
         var readable = true
-        if hasExports, case let .failure(error) = reader.pass() {
+        if hasExports, case .failure(let error) = reader.pass() {
             section.lines.append(.todo("Agent-Anmeldung: \(error)"))
             section.lines.append(.info("Tokens und env nicht prüfbar"))
             readable = false
@@ -279,8 +300,9 @@ public struct StatusCollector {
 
         // Every working copy below the customer
         for repository in GitRepository.find(below: customer.directory, maxDepth: 2) {
-            section.lines += await repositoryLines(repository, customer: customer, unregistered: unregistered,
-                                                   reader: readable ? reader : nil)
+            section.lines += await repositoryLines(
+                repository, customer: customer, unregistered: unregistered,
+                reader: readable ? reader : nil)
         }
         return section
     }
@@ -289,7 +311,8 @@ public struct StatusCollector {
         switch EnvrcState.check(directory) {
         case .current: .ok("\(label) lädt lw env")
         case .missing: .todo("\(label) fehlt → eval \"$(lw env)\" eintragen, dann direnv allow")
-        case .outdated: .todo("\(label) liest noch selbst mit pass-cli → Inhalt ersetzen: eval \"$(lw env)\", dann direnv allow")
+        case .outdated:
+            .todo("\(label) liest noch selbst mit pass-cli → Inhalt ersetzen: eval \"$(lw env)\", dann direnv allow")
         case .own: .todo("\(label) lädt lw env nicht → eval \"$(lw env)\" eintragen")
         }
     }
@@ -306,8 +329,10 @@ public struct StatusCollector {
             guard let reference = PassReference(export.reference) else { continue }
             switch reader.contains(vault: reference.vault, title: reference.item) {
             case .success(true): present.append(export.variable)
-            case .success(false): lines.append(.todo("\(prefix)env \(export.variable): Eintrag '\(reference.item)' fehlt in '\(reference.vault)'"))
-            case let .failure(error): lines.append(.info("\(prefix)env \(export.variable): nicht prüfbar (\(error))"))
+            case .success(false):
+                lines.append(
+                    .todo("\(prefix)env \(export.variable): Eintrag '\(reference.item)' fehlt in '\(reference.vault)'"))
+            case .failure(let error): lines.append(.info("\(prefix)env \(export.variable): nicht prüfbar (\(error))"))
             }
         }
         if !present.isEmpty {
@@ -319,12 +344,15 @@ public struct StatusCollector {
     func tokenLine(_ target: TokenTarget, label: String, reader: AgentReader) async -> StatusLine {
         let command = target.command
         switch reader.contains(vault: target.vault, title: target.itemTitle) {
-        case let .failure(error): return .info("\(label): nicht prüfbar (\(error))")
-        case .success(false): return .todo("\(label): Token fehlt in '\(target.vault)' / '\(target.itemTitle)' → \(command)")
+        case .failure(let error): return .info("\(label): nicht prüfbar (\(error))")
+        case .success(false):
+            return .todo("\(label): Token fehlt in '\(target.vault)' / '\(target.itemTitle)' → \(command)")
         case .success(true): break
         }
         guard let checker, target.github != nil else { return .ok("\(label): Token abgelegt (nicht geprüft)") }
-        guard let token = reader.value(target.reference) else { return .todo("\(label): Token nicht lesbar → \(command)") }
+        guard let token = reader.value(target.reference) else {
+            return .todo("\(label): Token nicht lesbar → \(command)")
+        }
         do {
             let info = try await checker.check(token: token)
             let line = dated("\(label) @\(info.login)", info.expires, recorded: false)
@@ -335,7 +363,9 @@ public struct StatusCollector {
     }
 
     /// `reader` is nil when the customer's agent couldn't log in.
-    func repositoryLines(_ repository: GitRepository, customer: LoadedCustomer, unregistered: Set<String>, reader: AgentReader?) async -> [StatusLine] {
+    func repositoryLines(
+        _ repository: GitRepository, customer: LoadedCustomer, unregistered: Set<String>, reader: AgentReader?
+    ) async -> [StatusLine] {
         let relative = Self.relative(repository.directory, to: customer.directory)
         guard let found = try? customer.exports(for: repository.directory) else { return [] }  // broken project, reported above
         if let project = found.project, unregistered.contains(project.directory.standardizedFileURL.path) { return [] }
@@ -354,8 +384,13 @@ public struct StatusCollector {
             lines.append(.info("\(relative): kein GitHub-origin\(repository.origin.map { " (\($0))" } ?? "")"))
             return lines
         }
-        guard let target = found.exports.compactMap(\.token).first(where: { $0.kind == .github }), let settings = target.github else {
-            lines.append(.todo("\(relative): \(github) ohne GitHub-Token → 'tokens.github' in \(CustomerConfig.fileName) oder lw init --project \(repository.directory.path)"))
+        guard let target = found.exports.compactMap(\.token).first(where: { $0.kind == .github }),
+            let settings = target.github
+        else {
+            lines.append(
+                .todo(
+                    "\(relative): \(github) ohne GitHub-Token → 'tokens.github' in \(CustomerConfig.fileName) oder lw init --project \(repository.directory.path)"
+                ))
             return lines
         }
         guard let checker, let token = reader?.value(target.reference) else {
@@ -366,7 +401,10 @@ public struct StatusCollector {
             if try await checker.canAccess(token: token, repository: github) {
                 if found.project != nil { lines.append(.ok("\(relative): \(github), Token deckt es ab")) }
             } else {
-                lines.append(.todo("\(relative): GitHub-Token '\(settings.tokenName)' (\(target.label)) deckt \(github) nicht ab → auf GitHub beim Token unter \"Repository access\" ergänzen"))
+                lines.append(
+                    .todo(
+                        "\(relative): GitHub-Token '\(settings.tokenName)' (\(target.label)) deckt \(github) nicht ab → auf GitHub beim Token unter \"Repository access\" ergänzen"
+                    ))
             }
         } catch {
             lines.append(.todo("\(relative): \(github) nicht prüfbar: \(error)"))
@@ -382,9 +420,13 @@ public struct StatusCollector {
             FileManager.default.fileExists(atPath: folder.appendingPathComponent(CustomerConfig.fileName).path)
         }
         guard !repositories.isEmpty else { return nil }
-        return StatusSection(title: "Ohne Kunde  \(root.path)", lines: repositories.map { repository in
-            .todo("\(relative(repository.directory, to: root))\(repository.github.map { " (\($0))" } ?? ""): unter einen Kundenordner verschieben oder lw init")
-        })
+        return StatusSection(
+            title: "Ohne Kunde  \(root.path)",
+            lines: repositories.map { repository in
+                .todo(
+                    "\(relative(repository.directory, to: root))\(repository.github.map { " (\($0))" } ?? ""): unter einen Kundenordner verschieben oder lw init"
+                )
+            })
     }
 
     static func relative(_ url: URL, to base: URL) -> String {
