@@ -311,14 +311,35 @@ cp .build/release/lb /Volumes/Tools/bin/
 
 ## loeti-bench (`lb`)
 
-Ein eigenes Programm ohne Zugriff auf Secrets, das auf dem Mac Dateien zeigt und Mitteilungen anzeigt. Es öffnet nur, was im aktuellen Ordner liegt.
+Ein eigenes Programm ohne Zugriff auf Secrets, das auf dem Mac Dateien zeigt, Swift-Code formatiert und Mitteilungen anzeigt. Es öffnet und formatiert nur, was im aktuellen Ordner liegt.
 
 ```sh
 lb open README.md --line 12     # in Zed öffnen
 lb notify "Tests sind durch"    # macOS-Mitteilung
-lb mcp                          # MCP-Server für Agents (open_in_editor, notify)
+lb format Sources/**/*.swift    # mit swift format, braucht eine .swift-format im Projekt
+lb mcp                          # MCP-Server für Agents (open_in_editor, notify, format_swift)
+lb mcp --tuist                  # eigener Server nur mit tuist_install und tuist_generate
 ```
 
 Agents können über `lb mcp` nur Dateien öffnen, keine Ordner: Zed liest aus einem Ordner auch `.zed`, und das kann ein Agent geschrieben haben. Lass darum in Zed die Vertrauensabfrage für Projekte eingeschaltet, auch wenn du selbst `lb open .` verwendest.
 
-Liegt `zed` nicht im `PATH`, setze `LB_ZED` auf den vollen Pfad.
+Liegt `zed` nicht im `PATH`, setze `LB_ZED` auf den vollen Pfad, für Tuist `LB_TUIST`.
+
+### In Asylum freigeben
+
+In `~/.asylum/config.yaml` auf dem Mac, wirksam ab der nächsten Session:
+
+```yaml
+kits:
+  host-mcp:
+    servers:
+      lb:                                      # ohne projects: für alle Projekte
+        command: ["/Volumes/Tools/bin/lb", "mcp"]
+        env: {LB_ZED: "/usr/local/bin/zed"}
+      lb-tuist:                                # zusätzlich, nur für einzelne Projekte
+        command: ["/Volumes/Tools/bin/lb", "mcp", "--tuist"]
+        env: {LB_TUIST: "/opt/homebrew/bin/tuist"}
+        projects: ["/Volumes/Code/…/meine-app"]
+```
+
+`--tuist` hebt die Abschottung des Containers auf: Tuist führt `Project.swift` und die anderen Manifeste auf dem Mac aus, standardmässig ohne Sandbox, und ein Agent kann sie schreiben. Gib es nur für eigene Projekte frei.

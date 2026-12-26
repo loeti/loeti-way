@@ -13,16 +13,22 @@ public enum BenchServer {
         let text: String
     }
 
-    public static func make(version: String, editor: Editor, notifier: Notifier) async -> Server {
+    private struct FormatArguments: Decodable, Sendable {
+        let paths: [String]
+    }
+
+    public static func make(
+        version: String, editor: Editor, notifier: Notifier, formatter: SwiftFormatter
+    ) async -> Server {
         let server = Server(name: "loeti-bench", version: version)
 
         await server.addTool(
             Tool(
                 name: "open_in_editor",
                 description: """
-                Opens an existing file (not a folder) of the current project in the user's editor (Zed) on their Mac. \
-                Use it when the user asks to see code, not on your own for every changed file.
-                """,
+                    Opens an existing file (not a folder) of the current project in the user's editor (Zed) on their Mac. \
+                    Use it when the user asks to see code, not on your own for every changed file.
+                    """,
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -43,13 +49,16 @@ public enum BenchServer {
             Tool(
                 name: "notify",
                 description: """
-                Shows a macOS notification to the user. Use it when long work is done or you are blocked on them. \
-                Never put secrets in the text.
-                """,
+                    Shows a macOS notification to the user. Use it when long work is done or you are blocked on them. \
+                    Never put secrets in the text.
+                    """,
                 inputSchema: [
                     "type": "object",
                     "properties": [
-                        "text": ["type": "string", "description": "One short sentence, cut after \(Notifier.maxLength) characters"],
+                        "text": [
+                            "type": "string",
+                            "description": "One short sentence, cut after \(Notifier.maxLength) characters",
+                        ]
                     ],
                     "required": ["text"],
                 ],
@@ -61,6 +70,53 @@ public enum BenchServer {
             return .text("Notification sent.")
         }
 
+        await server.addTool(
+            Tool(
+                name: "format_swift",
+                description: """
+                    Formats Swift files of the current project in place with Apple's swift format, using the project's \
+                    .swift-format. Pass the files you changed (e.g. from git diff --name-only), not the whole project.
+                    """,
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "paths": [
+                            "type": "array", "items": ["type": "string"], "minItems": 1,
+                            "maxItems": .int(SwiftFormatter.maxFiles),
+                            "description": "Existing .swift files, absolute or relative to the project folder",
+                        ]
+                    ],
+                    "required": ["paths"],
+                ],
+                annotations: [.idempotent, .closedWorld]
+            ),
+            arguments: FormatArguments.self
+        ) { arguments, _ in
+            .text("Formatted \(try formatter.format(arguments.paths)) file(s).")
+        }
+
+        return server
+    }
+
+    /// A server of its own with only the Tuist tools, which the user enables per project next
+    /// to the one above. See `Tuist` for the reason.
+    public static func makeTuist(version: String, tuist: Tuist) async -> Server {
+        let server = Server(name: "loeti-bench-tuist", version: version)
+        let descriptions: [Tuist.Action: String] = [
+            .install: "Runs `tuist install` in the project folder: fetches the external dependencies.",
+            .generate: """
+            Runs `tuist generate --no-open` in the project folder. Use it after changing Tuist manifests or adding, \
+            moving or deleting source files.
+            """,
+        ]
+        for action in Tuist.Action.allCases {
+            await server.addTool(
+                Tool(name: "tuist_\(action.rawValue)", description: descriptions[action], annotations: [.openWorld])
+            ) { _, _ in
+                let output = try tuist.run(action)
+                return .text(output.isEmpty ? "Done." : output)
+            }
+        }
         return server
     }
 }

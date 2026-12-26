@@ -9,9 +9,9 @@ struct LB: AsyncParsableCommand {
 
     static let configuration = CommandConfiguration(
         commandName: "lb",
-        abstract: "Dateien des aktuellen Projekts in Zed öffnen und Mitteilungen anzeigen.",
+        abstract: "Dateien des aktuellen Projekts in Zed öffnen, Swift-Code formatieren und Mitteilungen anzeigen.",
         version: version,
-        subcommands: [OpenCommand.self, NotifyCommand.self, MCPCommand.self]
+        subcommands: [OpenCommand.self, NotifyCommand.self, FormatCommand.self, MCPCommand.self]
     )
 
     /// The project is the folder lb was started in.
@@ -26,6 +26,10 @@ struct LB: AsyncParsableCommand {
 
     static func notifier(_ boundary: ProjectBoundary) -> Notifier {
         Notifier(projectName: boundary.name, launcher: ProcessLauncher())
+    }
+
+    static func formatter(_ boundary: ProjectBoundary) -> SwiftFormatter {
+        SwiftFormatter(boundary: boundary, launcher: ProcessLauncher())
     }
 }
 
@@ -60,20 +64,51 @@ struct NotifyCommand: ParsableCommand {
     }
 }
 
+struct FormatCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "format",
+        abstract: "Swift-Dateien des Projekts mit swift format formatieren."
+    )
+
+    @Argument(help: "Swift-Dateien, absolut oder relativ zum aktuellen Ordner.")
+    var paths: [String]
+
+    func run() throws {
+        print("\(try LB.formatter(LB.boundary()).format(paths)) Datei(en) formatiert.")
+    }
+}
+
 struct MCPCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "mcp",
         abstract: "MCP-Server über stdin/stdout, für Agents im Container.",
-        discussion: "Bietet open_in_editor und notify an, beschränkt auf den Ordner, in dem er gestartet wurde."
+        discussion:
+            "Bietet open_in_editor, notify und format_swift an, beschränkt auf den Ordner, in dem er gestartet wurde."
     )
+
+    @Flag(
+        help: "Nur tuist install und generate anbieten. Damit kann ein Agent über Manifeste Code auf dem Mac ausführen."
+    )
+    var tuist = false
 
     func run() async throws {
         let boundary = try LB.boundary()
-        let server = await BenchServer.make(
-            version: LB.version,
-            editor: LB.editor(boundary),
-            notifier: LB.notifier(boundary)
-        )
+        let server =
+            if tuist {
+                await BenchServer.makeTuist(
+                    version: LB.version,
+                    tuist: Tuist(
+                        launcher: ProcessLauncher(),
+                        executable: ProcessInfo.processInfo.environment["LB_TUIST"] ?? "tuist")
+                )
+            } else {
+                await BenchServer.make(
+                    version: LB.version,
+                    editor: LB.editor(boundary),
+                    notifier: LB.notifier(boundary),
+                    formatter: LB.formatter(boundary)
+                )
+            }
         try await server.start(transport: StdioTransport())
         try await server.waitUntilFinished()
     }

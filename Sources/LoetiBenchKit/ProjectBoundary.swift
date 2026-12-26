@@ -34,7 +34,15 @@ public struct ProjectBoundary: Sendable {
         return resolved
     }
 
-    private static func realPath(_ path: String) -> String? {
+    /// Like `resolve`, but only for regular files.
+    public func resolveFile(_ path: String) throws -> String {
+        let resolved = try resolve(path)
+        let type = try FileManager.default.attributesOfItem(atPath: resolved)[.type] as? FileAttributeType
+        guard type == .typeRegular else { throw BenchError("'\(path)' ist keine Datei") }
+        return resolved
+    }
+
+    static func realPath(_ path: String) -> String? {
         guard let pointer = realpath(path, nil) else { return nil }
         defer { free(pointer) }
         return String(cString: pointer)

@@ -2,14 +2,17 @@ import Foundation
 import MCP
 import Synchronization
 import Testing
+
 @testable import LoetiBenchKit
 
 final class FakeLauncher: Launcher {
     private let recorded = Mutex<[[String]]>([])
     private let status: Int32
+    private let output: String
 
-    init(status: Int32 = 0) {
+    init(status: Int32 = 0, output: String = "") {
         self.status = status
+        self.output = output
     }
 
     var calls: [[String]] { recorded.withLock { $0 } }
@@ -17,6 +20,10 @@ final class FakeLauncher: Launcher {
     func launch(_ executable: String, _ arguments: [String]) throws -> Int32 {
         recorded.withLock { $0.append([executable] + arguments) }
         return status
+    }
+
+    func capture(_ executable: String, _ arguments: [String]) throws -> LaunchResult {
+        LaunchResult(status: try launch(executable, arguments), output: output)
     }
 }
 
@@ -59,9 +66,11 @@ struct ProjectBoundaryTests {
         #expect(try tree.boundary.resolve(".") == tree.boundary.root)
     }
 
-    @Test("refuses paths that leave the project", arguments: [
-        "../project-other/secret.txt", "/etc/hosts", "..", "file-link", "folder-link/secret.txt",
-    ])
+    @Test(
+        "refuses paths that leave the project",
+        arguments: [
+            "../project-other/secret.txt", "/etc/hosts", "..", "file-link", "folder-link/secret.txt",
+        ])
     func outside(path: String) throws {
         let tree = try Tree()
         try tree.link("file-link", to: "project-other/secret.txt")
@@ -69,7 +78,9 @@ struct ProjectBoundaryTests {
         #expect(throws: BenchError.self) { try tree.boundary.resolve(path) }
     }
 
-    @Test("refuses missing, empty and control-character paths", arguments: ["missing.txt", "", "src/a.swift\n", "src/a.swift\0x"])
+    @Test(
+        "refuses missing, empty and control-character paths",
+        arguments: ["missing.txt", "", "src/a.swift\n", "src/a.swift\0x"])
     func invalid(path: String) throws {
         let tree = try Tree()
         #expect(throws: BenchError.self) { try tree.boundary.resolve(path) }
@@ -93,7 +104,8 @@ struct BenchActionTests {
         let editor = Editor(boundary: tree.boundary, launcher: launcher)
         try editor.open("src/a.swift", line: 12)
         try editor.open("src", allowFolder: true)
-        #expect(launcher.calls == [["zed", tree.boundary.root + "/src/a.swift:12"], ["zed", tree.boundary.root + "/src"]])
+        #expect(
+            launcher.calls == [["zed", tree.boundary.root + "/src/a.swift:12"], ["zed", tree.boundary.root + "/src"]])
     }
 
     @Test("starts nothing for a refused path or line")
@@ -136,7 +148,9 @@ struct BenchActionTests {
     func missingEditor() throws {
         let tree = try Tree()
         let launcher = FakeLauncher(status: 127)
-        let error = #expect(throws: BenchError.self) { try Editor(boundary: tree.boundary, launcher: launcher).open("src/a.swift") }
+        let error = #expect(throws: BenchError.self) {
+            try Editor(boundary: tree.boundary, launcher: launcher).open("src/a.swift")
+        }
         #expect(error?.message.contains("LB_ZED") == true)
     }
 
@@ -154,27 +168,31 @@ struct BenchActionTests {
 
 @Suite("Bench MCP server")
 struct BenchServerTests {
-    @Test("offers exactly two tools, runs them, and reports refusals as tool errors", arguments: [Client.ProtocolMode.handshake, .automatic])
+    @Test(
+        "offers exactly these tools, runs them, and reports refusals as tool errors",
+        arguments: [Client.ProtocolMode.handshake, .automatic])
     func tools(mode: Client.ProtocolMode) async throws {
         let tree = try Tree()
         let launcher = FakeLauncher()
         let server = await BenchServer.make(
             version: "test",
             editor: Editor(boundary: tree.boundary, launcher: launcher),
-            notifier: Notifier(projectName: "demo", launcher: launcher)
+            notifier: Notifier(projectName: "demo", launcher: launcher),
+            formatter: SwiftFormatter(boundary: tree.boundary, launcher: launcher)
         )
         let (clientTransport, serverTransport) = InMemoryTransport.makePair()
         try await server.start(transport: serverTransport)
         let client = Client(name: "test", version: "1", configuration: Client.Configuration(protocolMode: mode))
         try await client.connect(transport: clientTransport)
 
-        #expect(try await Set(client.listTools().tools.map(\.name)) == ["open_in_editor", "notify"])
+        #expect(try await Set(client.listTools().tools.map(\.name)) == ["open_in_editor", "notify", "format_swift"])
 
         let opened = try await client.callTool(name: "open_in_editor", arguments: ["path": "src/a.swift", "line": 3])
         #expect(!opened.isError)
         #expect(launcher.calls == [["zed", tree.boundary.root + "/src/a.swift:3"]])
 
-        let refused = try await client.callTool(name: "open_in_editor", arguments: ["path": "../project-other/secret.txt"])
+        let refused = try await client.callTool(
+            name: "open_in_editor", arguments: ["path": "../project-other/secret.txt"])
         #expect(refused.isError)
         #expect(refused.content == [.text("'../project-other/secret.txt' gibt es im Projekt 'project' nicht")])
         #expect(launcher.calls.count == 1)
@@ -185,5 +203,106 @@ struct BenchServerTests {
 
         await client.disconnect()
         await server.stop()
+    }
+
+    @Test("the Tuist server offers only Tuist, with fixed arguments")
+    func tuist() async throws {
+        let launcher = FakeLauncher(output: "Project generated.\n")
+        let server = await BenchServer.makeTuist(version: "test", tuist: Tuist(launcher: launcher))
+        let (clientTransport, serverTransport) = InMemoryTransport.makePair()
+        try await server.start(transport: serverTransport)
+        let client = Client(name: "test", version: "1")
+        try await client.connect(transport: clientTransport)
+
+        #expect(try await client.listTools().tools.map(\.name).sorted() == ["tuist_generate", "tuist_install"])
+        let result = try await client.callTool(name: "tuist_generate", arguments: ["path": "/elsewhere"])
+        #expect(result.content == [.text("Project generated.")])
+        #expect(launcher.calls == [["tuist", "generate", "--no-open"]])
+
+        await client.disconnect()
+        await server.stop()
+    }
+}
+
+@Suite("Bench formatter and Tuist")
+struct BenchFormatTests {
+    @Test("formats the resolved files")
+    func format() throws {
+        let tree = try Tree()
+        try Data("{}".utf8).write(to: tree.project.appendingPathComponent(".swift-format"))
+        let launcher = FakeLauncher()
+        #expect(try SwiftFormatter(boundary: tree.boundary, launcher: launcher).format(["src/a.swift"]) == 1)
+        let call = try #require(launcher.calls.first)
+        #expect(call.first == "/usr/bin/sandbox-exec")
+        #expect(call.contains("ROOT=" + tree.boundary.root))
+        #expect(
+            call.suffix(5) == ["swift", "format", "--in-place", "--parallel", tree.boundary.root + "/src/a.swift"])
+    }
+
+    @Test(
+        "formats nothing if one path is refused",
+        arguments: ["src", "notes.txt", "outside.swift", "missing.swift", "-r"])
+    func refused(path: String) throws {
+        let tree = try Tree()
+        for name in [".swift-format", "notes.txt"] {
+            try Data("{}".utf8).write(to: tree.project.appendingPathComponent(name))
+        }
+        try tree.link("outside.swift", to: "project-other/secret.txt")
+        let launcher = FakeLauncher()
+        let formatter = SwiftFormatter(boundary: tree.boundary, launcher: launcher)
+        #expect(throws: BenchError.self) { try formatter.format(["src/a.swift", path]) }
+        #expect(throws: BenchError.self) { try formatter.format([]) }
+        #expect(launcher.calls.isEmpty)
+    }
+
+    @Test("the real swift format works inside the sandbox")
+    func realFormat() throws {
+        let tree = try Tree()
+        let file = tree.project.appendingPathComponent("src/a.swift")
+        try Data(#"{"version": 1, "indentation": {"spaces": 4}}"#.utf8)
+            .write(to: tree.project.appendingPathComponent(".swift-format"))
+        try Data("func a() {\n  b( )\n}\n".utf8).write(to: file)
+        try SwiftFormatter(boundary: tree.boundary, launcher: ProcessLauncher()).format(["src/a.swift"])
+        #expect(try String(contentsOf: file, encoding: .utf8) == "func a() {\n    b()\n}\n")
+    }
+
+    @Test("the sandbox refuses writes outside the project, also through a link")
+    func sandbox() throws {
+        let tree = try Tree()
+        try tree.link("link", to: "project-other")
+        let sandbox = try SwiftFormatter.sandbox(root: tree.boundary.root)
+        func touch(_ path: String) throws -> Int32 {
+            try ProcessLauncher().launch("/usr/bin/sandbox-exec", sandbox + ["/usr/bin/touch", path])
+        }
+        #expect(try touch(tree.boundary.root + "/new") == 0)
+        #expect(try touch(tree.boundary.root + "/link/new") != 0)
+        #expect(try touch(tree.base.path + "/project-other/new") != 0)
+    }
+
+    @Test("needs a .swift-format inside the project")
+    func configuration() throws {
+        let tree = try Tree()
+        try Data("{}".utf8).write(to: tree.base.appendingPathComponent(".swift-format"))
+        let launcher = FakeLauncher()
+        #expect(throws: BenchError.self) {
+            try SwiftFormatter(boundary: tree.boundary, launcher: launcher).format(["src/a.swift"])
+        }
+        #expect(launcher.calls.isEmpty)
+    }
+
+    @Test("a failed Tuist run reports the end of its output")
+    func tuistFailure() throws {
+        let launcher = FakeLauncher(status: 1, output: String(repeating: "x", count: 20_000) + "manifest error")
+        let error = #expect(throws: BenchError.self) { try Tuist(launcher: launcher).run(.generate) }
+        #expect(error?.message.hasSuffix("manifest error") == true)
+        #expect((error?.message.count ?? 0) < Tuist.maxOutput + 100)
+    }
+
+    @Test("the real launcher captures stdout, stderr and the status")
+    func capture() throws {
+        let missing = try ProcessLauncher().capture("lb-no-such-program", [])
+        #expect(missing.status == 127)
+        #expect(missing.output.contains("lb-no-such-program"))
+        #expect(try ProcessLauncher().capture("echo", ["a; b"]).output == "a; b\n")
     }
 }

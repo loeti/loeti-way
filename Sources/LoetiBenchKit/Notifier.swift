@@ -17,12 +17,14 @@ public struct Notifier: Sendable {
         let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !line.isEmpty else { throw BenchError("Die Mitteilung ist leer") }
         // The text is an argument of the script, never part of its source.
-        let status = try launcher.launch("osascript", [
-            "-e", "on run argv",
-            "-e", "display notification (item 1 of argv) with title (item 2 of argv)",
-            "-e", "end run",
-            "--", String(line.prefix(Self.maxLength)), "loeti-bench: \(projectName)",
-        ])
+        let status = try launcher.launch(
+            "osascript",
+            [
+                "-e", "on run argv",
+                "-e", "display notification (item 1 of argv) with title (item 2 of argv)",
+                "-e", "end run",
+                "--", String(line.prefix(Self.maxLength)), "loeti-bench: \(projectName)",
+            ])
         guard status == 0 else { throw BenchError("Mitteilung fehlgeschlagen (osascript endete mit Status \(status))") }
     }
 }
