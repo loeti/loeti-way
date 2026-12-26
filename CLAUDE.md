@@ -36,4 +36,5 @@ Two programs in one package: `lw` (`LoetiWay…`, access and secrets) and `lb` (
 - `host-token` is sealed with a Secure Enclave key (`SecureEnclaveSealer`, handle in `host-key`, `.userPresence`): writing needs only the public key, reading asks for Touch ID. Both files are written 0600 via `open()` (`SecretFile`) and refused when others can read them. A plain-text `host-token` of older versions is refused; only `lw host` converts it. Tests use a fake `HostTokenSealer`, never the enclave or the keychain.
 - Vault names (`VaultNaming`): only `agent-…` vaults may be granted, the token vault is `lw-…`, everything else is private. Both prefixes are fixed, not configurable.
 - Managing agents needs the user's account: `AppContext.withAccount` (browser login in its own session dir, logout and delete afterwards). Keep the account window short, e.g. `lw token github` only logs in to store.
+- Before every commit, format the changed Swift files with `format_swift` (`lb` MCP server; on the Mac `lb format <files>`), rules in `.swift-format`.
 - User-facing text is German (Swiss spelling, no ß), code and comments English. Metric units, dates as dd.MM.yyyy.
