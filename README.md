@@ -304,10 +304,13 @@ GitHub-Token: `lw token github`. Kunden-Agent: `lw renew <kunde>`. Host-Agent: `
 ## Installation
 
 ```sh
-swift build -c release
-cp .build/release/lw /Volumes/Tools/bin/      # oder ein anderer Ordner im PATH
-cp .build/release/lb /Volumes/Tools/bin/
+# /Volumes/Tools/bin oder ein anderer Ordner im PATH
+swift build -c release &&
+  rm -f /Volumes/Tools/bin/{lw,lb} &&
+  cp .build/release/{lw,lb} /Volumes/Tools/bin/
 ```
+
+Die alten Programme immer zuerst löschen. Überschreibt `cp` sie, passt die von macOS gemerkte Signatur nicht mehr, und das neue Programm wird beim Start sofort beendet (`killed`).
 
 ## loeti-bench (`lb`)
 
